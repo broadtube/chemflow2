@@ -68,6 +68,22 @@
 #     RUNS="plant5:A,B,C,D,E,F:baseline,a_upstream,b_recycle:0.5,0.9,0.99" \
 #       bash examples/run_all_cases.sh
 #
+# 例 3: 追加ケース No.69〜144 をすべて（plant3 E,F 14 + plant4 E,F 20 + plant5 A〜F 42
+#       = 76 ケース、実行 10 回）。番号の割り当ては merge_all_cases.py の docstring 参照。
+#
+#     JOBS=3 \
+#     RUNS="plant3:E,F:baseline,a_upstream,b_recycle:0.5,0.9,0.99 \
+#           plant4:E,F:baseline,a_upstream,b_recycle,c_interstage:0.5,0.9,0.99 \
+#           plant5:A,B,C,D,E,F:baseline,a_upstream,b_recycle:0.5,0.9,0.99" \
+#       bash examples/run_all_cases.sh
+#
+#     ⚠️ plant3 版は --outdir を持たず、出力先が examples/output/reformer/ に固定。
+#     そのため OUT は既定（examples/output/reformer）のままにして、No.1〜68 と同じ場所に
+#     揃える。この場所の既存 68 ケースは plant4 が per-bed 規約なので SV_MODE も既定のまま。
+#     plant4 を plant3 規約（SV_MODE=plant3, OUT=examples/output/reformer_sv3）で回すときは、
+#     plant3 E,F の結果（co2removal_R{E,F}_*）が examples/output/reformer/ に出るので、
+#     集計前に OUT へコピーしてから merge_all_cases.py --outdir "$OUT" を回し直すこと。
+#
 # 集計（merge_all_cases.py）は OUT にある結果をすべて拾う。今回回していないケースも
 # 前回の結果が OUT に残っていれば載るので、⚠️ **コード版の違う結果が混ざり得る**
 # （例: 合成速度論を VBF に替える前の JSON には "synthesis_model" が無い）。
