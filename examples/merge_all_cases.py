@@ -1,4 +1,4 @@
-"""68 ケースの結合 xlsx を、用途の違う 3 ファイルに組み直す。
+"""68 ケース（＋追加ケース）の結合 xlsx を、用途の違う 3 ファイルに組み直す。
 
 merge_xlsx.py が 1 ケース = 1 ファイル（co2removal_{label}_merged.xlsx）まで作る。
 このスクリプトはその 68 個を横断して、次の 3 ファイルを書き出す:
@@ -31,6 +31,20 @@ plant3 が 7 ケース刻み・plant4 が 10 ケース刻みなのは、
   - c_interstage（段間除去）は plant4 にしか無い
 
 の 2 点による。3 + 3 = 6 に baseline 1 を足して 7、c_interstage の 3 を足して 10。
+
+── 追加ケース（No.69〜）──────────────────────────────────────────
+改質条件 E・F と plant5 は**既存の No.1〜68 の後ろに足す**（既存の番号を変えないため。
+docs や過去の議論は「No.67」のように番号で参照している）。並びは同じ樹形図の規則:
+
+    plant3  E: No. 69〜 75     F: No. 76〜 82
+    plant4  E: No. 83〜 92     F: No. 93〜102
+    plant5  A: No.103〜109     B: No.110〜116     C: No.117〜123
+            D: No.124〜130     E: No.131〜137     F: No.138〜144
+
+plant5 は除去位置が baseline / a_upstream / b_recycle の 3 種なので 7 ケース刻み
+（plant3 と同じ）。**追加ケースは結果（JSON か結合 xlsx）があるものだけを出力する**。
+一部だけ回したときに、回していない 76 ケースが空行で並ぶのを避けるため。
+No.1〜68 は従来どおり常に全行を出す（未計算は空欄）。
 
 ────────────────────────────────────────────────────────────────────────
 サマリ指標はどこから来るか
@@ -117,6 +131,19 @@ $OUT にコピーすればよい。
 
 所要時間は実測で plant3 が約 3.3 時間、plant4 が約 2.8 時間（計 6 時間強）。
 
+**いまは examples/run_all_cases.sh で回すのが正**（上の for ループと同じことを並列・
+ログ分割つきでやり、最後にこのスクリプトを呼ぶ）。一部の組み合わせだけ回すときは
+RUNS に「反応管:改質条件:除去位置:η」を並べる。例（追加ケースの一部）:
+
+    SV_MODE=plant3 OUT=examples/output/reformer_sv3 JOBS=3 \
+    RUNS="plant4:D:c_interstage:0.99 \
+          plant4:E,F:baseline,c_interstage:0.99 \
+          plant5:D:b_recycle:0.99 \
+          plant5:E,F:baseline,b_recycle:0.99" \
+      bash examples/run_all_cases.sh
+
+書式と他の例は run_all_cases.sh 冒頭のコメントを参照。
+
 ────────────────────────────────────────────────────────────────────────
 実行
 ────────────────────────────────────────────────────────────────────────
@@ -152,7 +179,18 @@ LOG = os.path.join(OUT, "sweep.log")      # 既定のログ（docstring の手�
 
 CASES3 = ["baseline", "a_upstream", "b_recycle"]
 CASES4 = ["baseline", "a_upstream", "b_recycle", "c_interstage"]
+CASES5 = ["baseline", "a_upstream", "b_recycle"]     # plant5 に段間除去は無い
 ETAS = [0.5, 0.9, 0.99]
+
+#: ケース索引の並び = (反応管, 改質条件, 除去位置, ラベル接頭辞, 既存の 68 ケースか)。
+#: 既存の No.1〜68 を先に、追加ケース（E・F と plant5）を後ろに並べる。
+INDEX_PLAN = [
+    ("plant3", "ABCD", CASES3, "R", True),
+    ("plant4", "ABCD", CASES4, "p4R", True),
+    ("plant3", "EF", CASES3, "R", False),
+    ("plant4", "EF", CASES4, "p4R", False),
+    ("plant5", "ABCDEF", CASES5, "p5R", False),
+]
 
 # サマリ表の指標名。**plant3 と plant4 で違う**ので別々に持つ。
 # plant4 は 2 段反応器なので R2 入口の組成と触媒 2 床の内訳が増え、代わりに
@@ -195,13 +233,38 @@ METRICS4 = [
     "供給 CO [mol/h]",
 ]
 
+# plant5 は plant4 と同じ形に、仮説を見るための 3 指標と触媒の内訳（床の順序が
+# plant4 と逆なので名前で区別）が付く。R2 入口の組成は持たない。
+METRICS5 = [
+    "供給 CO2 [mol/h]",
+    "除去 CO2 [mol/h]",
+    "反応器入口 [mol/h]",
+    "反応器入口 CO2 [mol%]",
+    "反応器入口 CO  [mol%]",
+    "R1入口 DME/CO [-]",
+    "R1 DME転化率 [%]",
+    "R2入口 H2/CO [-]",
+    "触媒 MA床(R1) [mL]",
+    "触媒 hybrid(R2) [mL]",
+    "触媒 合計 [mL]",
+    "酢酸メチル [mol/h]",
+    "CO パージ損失 [mol/h]",
+    "DME パージ [mol/h]",
+    "CO2 正味生成 [mol/h]",
+    "新鮮CO基準 炭素収率 [%]",
+    "投入炭素基準 収率 [%]",
+    "CO 収支計 [mol/h]",
+    "供給 CO [mol/h]",
+]
+METRICS = {"plant3": METRICS3, "plant4": METRICS4, "plant5": METRICS5}
+
 # 同じ量に別名が付いているものは 1 列に寄せる。触媒総量を両プラントで比べたいのに
 # 名前が違うだけで列が割れると、サマリの意味が薄れる。
 ALIAS = {"全触媒体積 [mL]": "触媒 合計 [mL]"}
 
 # サマリの指標列 = 両者の和集合（初出順）。片方にしか無い指標は他方で空欄になる。
 SUMMARY_METRICS: list[str] = []
-for _m in METRICS3 + METRICS4:
+for _m in METRICS3 + METRICS4 + METRICS5:
     _m = ALIAS.get(_m, _m)
     if _m not in SUMMARY_METRICS:
         SUMMARY_METRICS.append(_m)
@@ -254,10 +317,13 @@ DERIVED = [
 # ケース索引
 # ────────────────────────────────────────────────────────────────
 def build_index() -> list[dict]:
-    """No.1〜68 の索引。label は出力 xlsx のファイル名接頭辞と一致する。"""
+    """No.1〜144 の索引。label は出力 xlsx のファイル名接頭辞と一致する。
+
+    "core" は既存の No.1〜68 か否か。追加ケース（core=False）は結果のあるものだけ出力する。
+    """
     rows: list[dict] = []
-    for plant, cases, pref in (("plant3", CASES3, "R"), ("plant4", CASES4, "p4R")):
-        for reformer in "ABCD":
+    for plant, reformers, cases, pref, core in INDEX_PLAN:
+        for reformer in reformers:
             for case in cases:
                 etas = [None] if case == "baseline" else ETAS
                 for eta in etas:
@@ -270,6 +336,7 @@ def build_index() -> list[dict]:
                         "case": case,
                         "eta": eta,
                         "label": label,
+                        "core": core,
                     })
     return rows
 
@@ -303,7 +370,7 @@ def parse_log(path: str) -> dict[tuple[str, str], dict]:
 
     # 「1回目失敗」は再試行の途中経過なので、最終状態だけを残す
     res = re.compile(r"^\[\d+/\d+\] (\S+) (完了（緩和判定）|完了|1回目失敗|失敗)", re.M)
-    head = re.compile(r"^#+ (plant[34]) REFORM=([A-D]) #+$", re.M)
+    head = re.compile(r"^#+ (plant[345]) REFORM=([A-F]) #+$", re.M)
     marks = list(head.finditer(text))
     for i, m in enumerate(marks):
         seg = text[m.end():marks[i + 1].start() if i + 1 < len(marks) else len(text)]
@@ -328,7 +395,7 @@ def parse_log(path: str) -> dict[tuple[str, str], dict]:
                                                     "status": status}
             continue
         tail = seg.split("除去位置の比較", 1)[1]
-        metrics = METRICS3 if m.group(1) == "plant3" else METRICS4
+        metrics = METRICS[m.group(1)]
         values = []
         for line in tail.splitlines():
             for metric in metrics:
@@ -413,6 +480,7 @@ def attach_sidecars(index: list[dict], outdir: str) -> int:
             rec[ALIAS.get(k, k)] = v
         if d.get("note"):
             rec["備考"] = d["note"]
+        rec["_json"] = True
         n += 1
     return n
 
@@ -691,9 +759,9 @@ def main() -> int:
     args = ap.parse_args()
 
     index = build_index()
-    print(f"ケース索引 {len(index)} 件"
-          f"（plant3 {sum(r['plant'] == 'plant3' for r in index)} / "
-          f"plant4 {sum(r['plant'] == 'plant4' for r in index)}）")
+    print(f"ケース索引 {len(index)} 件（"
+          + " / ".join(f"{p} {sum(r['plant'] == p for r in index)}"
+                       for p in ("plant3", "plant4", "plant5")) + "）")
 
     # ── 1. ケースごとの結合（merge_xlsx.py と同じ処理を先に済ませる）──────
     # 別コマンドにすると忘れたときに物質収支シートが黙って空になる。
@@ -727,7 +795,7 @@ def main() -> int:
             # 各スクリプトが書く JSON と同じ名前で出す。サマリ側は ALIAS で
             # 寄せた名前（触媒 合計）を持っているので、plant3 の元の名前
             # （全触媒体積）に戻してから書く。混在すると diff が読みにくい。
-            names = METRICS3 if rec["plant"] == "plant3" else METRICS4
+            names = METRICS[rec["plant"]]
             got = {n: rec[ALIAS.get(n, n)] for n in names
                    if ALIAS.get(n, n) in rec}
             if not got:
@@ -743,14 +811,17 @@ def main() -> int:
         print(f"✓ metrics.json を {n} 件書き出しました")
 
     # ── 3. 結合済み xlsx を読む ───────────────────────────────
-    merged, missing = {}, []
+    merged = {}
     for rec in index:
         p = os.path.join(args.outdir, f"co2removal_{rec['label']}_merged.xlsx")
         if os.path.exists(p):
             merged[rec["no"]] = read_merged(p)
             rec.update(derive(merged[rec["no"]]))
-        else:
-            missing.append(f"No.{rec['no']} {rec['label']}")
+    # 追加ケース（No.69〜）は結果のあるものだけ残す。No. は索引で振ったまま変えない
+    index = [r for r in index if r["core"] or r.get("_json") or r["no"] in merged]
+    n_ext = sum(not r["core"] for r in index)
+    print(f"出力対象: 既存 {len(index) - n_ext} ケース + 追加 {n_ext} ケース")
+    missing = [f"No.{r['no']} {r['label']}" for r in index if r["no"] not in merged]
     print(f"結合 xlsx: {len(merged)} / {len(index)} ケース")
     if missing:
         print(f"  ⚠ 未検出 {len(missing)} 件: {', '.join(missing[:6])}"

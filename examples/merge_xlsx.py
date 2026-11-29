@@ -65,8 +65,8 @@ from openpyxl.utils import get_column_letter
 
 OUT = os.path.join(os.path.dirname(__file__), "output")
 
-#: 結合対象になりうる全種別（ラベル探索用）。plant3 版と plant4 版で後段が変わる。
-ALL_KINDS = ("reformer", "plant3", "plant4", "caustic")
+#: 結合対象になりうる全種別（ラベル探索用）。plant3 / plant4 / plant5 版で後段が変わる。
+ALL_KINDS = ("reformer", "plant3", "plant4", "plant5", "caustic")
 
 
 def block_plan(label: str) -> list[tuple[str, int, str]]:
@@ -83,27 +83,32 @@ def block_plan(label: str) -> list[tuple[str, int, str]]:
     100 番刻みなのは、1 ブロックのストリームが増えても衝突しないため。
     桁を見れば結合シートだけで出どころが分かる。
 
-    後段が plant3 か plant4 かは**ラベルの "p4" 接頭辞**で判別する。接頭辞は
+    後段が plant3 / plant4 / plant5 のどれかは**ラベルの接頭辞**で判別する。接頭辞は
     出力元スクリプトごとに違うので両方を見る:
         example_co2_removal_plant4.py          → "p4_A" …
         example_reformer_co2removal_plant4.py  → "p4RA" …
+        example_reformer_co2removal_plant5.py  → "p5RA" …（a_upstream / b_recycle のみ）
 
     ⚠ (b)/(c) の吸収塔は厳密にはプラントの**途中**にある。そこに列を割り込ませると
     プラント側の番号が飛んで読みにくくなるので、末尾に置いたうえで**帯の表示名に
     位置を書く**という妥協にしてある。
     """
-    is_p4 = label.startswith(("p4_", "p4R"))
+    kind = ("plant5" if label.startswith("p5R")
+            else "plant4" if label.startswith(("p4_", "p4R")) else "plant3")
     reformer = ("reformer", 100, "改質器 (pattern1)")
-    plant = (("plant4", 300, "MA プラント (plant4: 2段反応器)") if is_p4
-             else ("plant3", 300, "MA プラント (plant3)"))
+    plant = {"plant3": ("plant3", 300, "MA プラント (plant3)"),
+             "plant4": ("plant4", 300, "MA プラント (plant4: 2段反応器)"),
+             "plant5": ("plant5", 300, "MA プラント (plant5: カルボニル化床 → ハイブリッド床)"),
+             }[kind]
     if "a_upstream" in label:
-        dst = "plant4①Steam1" if is_p4 else "plant3①Steam1"
+        dst = f"{kind}①Steam1"
         return [reformer,
                 ("caustic", 200, f"苛性ソーダ吸収塔 T-100（改質器⑥DryGas → {dst} の間）"),
                 plant]
     if "b_recycle" in label:
-        pos = ("plant4 の⑪Cond2Gas → ⑰ScrubbedGas の間" if is_p4
-               else "plant3 の⑤CondGas → ⑬ScrubbedGas の間")
+        pos = {"plant3": "plant3 の⑤CondGas → ⑬ScrubbedGas の間",
+               "plant4": "plant4 の⑪Cond2Gas → ⑰ScrubbedGas の間",
+               "plant5": "plant5 の⑩Cond2Gas → ⑱ScrubbedGas の間"}[kind]
         return [reformer, plant, ("caustic", 400, f"苛性ソーダ吸収塔 T-101（{pos}）")]
     if "c_interstage" in label:      # plant4 のみ: 段間（Cond1Gas → R2）
         return [reformer, plant,
