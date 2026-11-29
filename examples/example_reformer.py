@@ -14,6 +14,10 @@ example_pattern1_plant3.py とは**別の前提**で組み直したもの。既�
 **A だけ特殊**で、供給 4 成分をすべて実測値で固定する。したがって H2/CO は制約では
 なく**結果**として出る（= 1.067）。B〜D は H2/CO = 4/3 を課して供給を逆算する。
 
+**E・F は A と同じ扱い**（875℃・1.47 MPaG で供給 4 成分を全固定。合計 113.02 NL/h）。
+与えられた期待値（CH4/CO2 転化率・a_C・H2/CO）を EXPECTED に持ち、check_expected()
+で照合する。H2/CO は E 0.75・F 1.1 で、A〜D より H2 が少ない。
+
 ────────────────────────────────────────────────────────────────────────
 酢酸メチルの量論と H2/CO の狙い
 ────────────────────────────────────────────────────────────────────────
@@ -190,6 +194,18 @@ CARBON_ACTIVITY_DESIGN = 0.90
 #: A の供給 [NL/h] — 実測値。4 成分すべて固定するので H2/CO は結果として出る。
 A_FEED_NL = {"CH4": 23.2, "CO2": 52.0, "H2O": 32.7, "H2": 5.1}
 
+#: E・F の供給 [NL/h] — 与えられた条件（A と同じく全固定）。合計 113.02 NL/h。
+E_FEED_NL = {"CH4": 22.3, "CO2": 64.5, "H2O": 20.2, "H2": 6.02}
+F_FEED_NL = {"CH4": 25.8, "CO2": 49.2, "H2O": 31.1, "H2": 6.92}
+
+#: E・F の期待値（条件と一緒に与えられたもの）。check_expected() で計算値と突き合わせる。
+EXPECTED = {
+    "E": {"CH4 転化率 [%]": 94.9, "CO2 転化率 [%]": 47.6,
+          "炭素活量 a_C [-]": 0.32, "DryGas H2/CO [-]": 0.75},
+    "F": {"CH4 転化率 [%]": 90.9, "CO2 転化率 [%]": 49.7,
+          "炭素活量 a_C [-]": 0.37, "DryGas H2/CO [-]": 1.1},
+}
+
 #: A が達成する転化率。B〜D はこれを上回ることが要件。
 A_CH4_CONV, A_CO2_CONV = 87.93, 41.58
 
@@ -209,6 +225,10 @@ CASES = {
     "B": dict(T=875.0, P="1.41MPaG", note="A と同圧"),
     "C": dict(T=875.0, P=f"{P_CROSSOVER}MPaG", note="交差点。両制約が同時に成立"),
     "D": dict(T=875.0, P="0.1MPaG", note="指定範囲の下限。転化率が最大"),
+    "E": dict(T=875.0, P="1.47MPaG", feed_nl=E_FEED_NL,
+              note="供給を全固定。H2/CO は結果（期待 0.75）"),
+    "F": dict(T=875.0, P="1.47MPaG", feed_nl=F_FEED_NL,
+              note="供給を全固定。H2/CO は結果（期待 1.1）"),
 }
 
 
@@ -460,13 +480,29 @@ def summary(tag, problem, streams):
     }
 
 
+def check_expected(tag, res):
+    """summary() の結果を EXPECTED と突き合わせて表示する。期待値の無いケースは何もしない。
+
+    戻り値は {指標: (計算値, 期待値, 差)}。期待値は有効数字 2〜3 桁で与えられているので、
+    合否は判定せず差を並べるだけにする（CO2 転化率は +0.2 ポイント程度ずれる）。
+    """
+    exp = EXPECTED.get(tag)
+    if not exp:
+        return {}
+    out = {k: (res[k], v, res[k] - v) for k, v in exp.items()}
+    print(f"--- {tag}: 期待値との照合")
+    for k, (calc, want, diff) in out.items():
+        print(f"    {k:>18s}  計算 {calc:9.4f}  期待 {want:9.4f}  差 {diff:+8.4f}")
+    return out
+
+
 def plant_feed(DryGas):
     """DryGas を下流プラントの新鮮供給の形（mol/h）に直す。"""
     return {c: DryGas.flow_of(c) for c in DryGas.formulas}
 
 
 def main():
-    ap = argparse.ArgumentParser(description="改質器 A〜D の比較")
+    ap = argparse.ArgumentParser(description="改質器 A〜F の比較")
     ap.add_argument("--cases", default=",".join(CASES),
                     help=f"実行するケース（{'/'.join(CASES)}）をカンマ区切りで")
     args = ap.parse_args()
@@ -476,12 +512,13 @@ def main():
             ap.error(f"未知のケース {t!r}（{list(CASES)} のいずれか）")
 
     os.makedirs(OUT, exist_ok=True)
-    print(f"=== 改質器 A〜D（供給合計 {TOTAL_NL} NL/h 固定）===\n")
+    print(f"=== 改質器 {'/'.join(tags)}（供給合計 {TOTAL_NL} NL/h 固定）===\n")
     res = {}
     for tag in tags:
         print(f"--- {tag}: {CASES[tag]['note']}", flush=True)
         pb, st = solve_case(tag, verbose=True)
         res[tag] = summary(tag, pb, st)
+        check_expected(tag, res[tag])
         print(stream_table(pb.streams, basis=["normal_volume", "mole_frac"]))
         to_excel(pb.streams, os.path.join(OUT, f"reformer_{tag}.xlsx"),
                  sheet=f"reformer_{tag}", basis=BASIS, components=SPECIES)
@@ -491,7 +528,7 @@ def main():
         print()
 
     print("=" * 78)
-    print("=== A〜D 比較")
+    print(f"=== {'/'.join(res)} 比較")
     print("=" * 78)
     print(f"{'項目':>22s}" + "".join(f"{t:>14s}" for t in res))
     for k in next(iter(res.values())):

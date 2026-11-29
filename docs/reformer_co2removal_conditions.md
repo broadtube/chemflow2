@@ -4,6 +4,7 @@
 
 - `examples/example_reformer_co2removal.py`（後工程 plant3）
 - `examples/example_reformer_co2removal_plant4.py`（後工程 plant4）
+- `examples/example_reformer_co2removal_plant5.py`（後工程 plant5。§5、設計は [plant5_design.md](plant5_design.md)）
 
 どちらも **2 段階で解く**。
 
@@ -20,7 +21,7 @@
 
 | 引数 | plant3 版 | plant4 版 | 意味 |
 |---|---|---|---|
-| `--reform` | `A` | `A` | 改質条件（A〜D） |
+| `--reform` | `A` | `A` | 改質条件（A〜F） |
 | `--cases` | `baseline,a_upstream,b_recycle` | `baseline,b_recycle,c_interstage` | CO2 除去位置 |
 | `--eta` | `0.90` | `0.90` | CO2 除去率（カンマ区切りで複数値を順に計算） |
 | `--purge` | `0.05` | `0.05` | 凝縮器ガスのパージ率 |
@@ -71,12 +72,22 @@ CO2Vent は CO2 だけの 1 成分ストリームなので、他成分の回収�
 | B | 875 | 1.41 | 未知（下の拘束で決まる） |
 | C | 875 | 0.417 | 同上 |
 | D | 875 | 0.1 | 同上 |
+| E | 875 | 1.47 | **全固定** CH4 22.3 / CO2 64.5 / H2O 20.2 / H2 6.02 NL/h（計 113.02） |
+| F | 875 | 1.47 | **全固定** CH4 25.8 / CO2 49.2 / H2O 31.1 / H2 6.92 NL/h（計 113.02） |
+
+E・F は与えられた期待値を `EXPECTED` に持ち、`check_expected()` で照合する:
+
+| | CH4 転化率 [%] | CO2 転化率 [%] | a_C | H2/CO |
+|---|---|---|---|---|
+| E 計算（期待） | 94.84（94.9） | 47.77（47.6） | 0.323（0.32） | 0.746（0.75） |
+| F 計算（期待） | 90.89（90.9） | 49.90（49.7） | 0.366（0.37） | 1.101（1.1） |
 
 ### 1.2 拘束条件
 
 全ケース共通:
 
 - Mixer（M0）、GibbsReactor（G1, 平衡）、凝縮器 Separator の物質収支
+- A・E・F は供給 4 成分を固定するので、以下の共通拘束だけで閉じる
 - DryGas の H2O は 25 ℃ 飽和（Antoine）
 - 凝縮水への H2 / CO / CO2 / CH4 の溶解は Henry 則
 - `a_upstream` のみ: DryGas の CO2 を η だけ T-100 で除去
@@ -107,8 +118,8 @@ B〜D のみ（4 本追加して自由度を閉じる）:
   CH4 < 0.1 mol/h の縮退解は初期値に使わない。途中段の失敗は無視して進む。
 - **CO2 除去塔は最後に足す**: 塔なしの解（改質器部分の厳密解）を初期値にして解き直す。
 - ソルバー:
-  - A（塔なし）: `root`、tol 1e-7
-  - B〜D と塔ありの A: `least_squares`（流量 0〜1000、tol 1e-7、ftol/xtol/gtol 1e-14、
+  - A・E・F（塔なし）: `root`、tol 1e-7
+  - B〜D と塔ありの A・E・F: `least_squares`（流量 0〜1000、tol 1e-7、ftol/xtol/gtol 1e-14、
     x_scale `jac`）。失敗したら `root` で解き直し、負の流量（< −1e-9）が無ければ採用。
 
 ---
@@ -236,3 +247,64 @@ V_SV(n) = n [mol/h] × 22.414e-3 / 5000 [m³]
 | `co2removal_<label>_metrics.json` | 指標（成功時のみ。実行前に古いものを削除） |
 
 ラベルは plant3 版が `R<改質>_<ケース>[_eta<η>]`、plant4 版が `p4R<改質>_<ケース>[_eta<η>]`。
+
+---
+
+## 5. plant5 版（`example_reformer_co2removal_plant5.py`）
+
+設計の詳細は [plant5_design.md](plant5_design.md)。plant4 からの違いだけを書く。
+
+### 5.1 コマンドライン既定値
+
+| 引数 | 既定 | 備考 |
+|---|---|---|
+| `--reform` | `A` | A〜F |
+| `--cases` | `baseline,a_upstream,b_recycle` | 段間除去（c）は無い |
+| `--eta` | `0.90` | |
+| `--purge` | `0.05` | |
+| `--synthesis-model` | `VBF` | R2（ハイブリッド床）の合成速度論 |
+| `--solve-tol` / `--retry-tol` | 1e-4 / 1e-3 | plant4 版と同じ |
+| `--sv-mode` | （なし） | 割り付けは固定（下記） |
+
+ケース: `baseline`（除去なし）/ `a_upstream`（T-100、改質器 DryGas → PlantFeed）/
+`b_recycle`（T-101、⑩Cond2Gas → SP-gas の手前）。
+
+### 5.2 構成と分離の拘束
+
+```
+①Steam1 → M1 →②→ R1 MA床 →③→ Cond1 ┬④Cond1Gas → M2 →⑧→ R2 hybrid →⑨→ Cond2
+                                    └⑤→ Column3 ┬⑥MethylAcetate
+                                                └⑦Col3Bottoms（系外）
+Cond2 ┬⑩Cond2Gas ─[T-101]→ ⑱ScrubbedGas → SP-gas ┬⑯Purge
+      │              └→ ⑲CO2Vent                 └⑰RecycleGas → M1
+      └⑪Cond2Liq → Column1 ┬⑫Col1Top（≈0）
+                           └⑬Sep1Liq → Column2 ┬⑭RecycleMeOH → M2
+                                               └⑮Water
+```
+
+ユニット 10（T-101 ありで 11）。メタノールの循環は R2 の前の M2 に戻す。
+
+| 分離器 → 第 2 出口 | 回収率 1 | 回収率 0 |
+|---|---|---|
+| Cond1 → ⑤Cond1Liq | MA, H2O, CH3OH, CH3CHO, AcOH | H2, CO, CO2, DME, CH4, N2（→ R2） |
+| Column3 → ⑦Col3Bottoms | MA 以外すべて | MA（製品） |
+| Cond2 → ⑪Cond2Liq | MA, H2O, CH3OH, CH3CHO, AcOH | H2, CO, CO2, **DME**, CH4, N2（→ 循環） |
+| Column1 → ⑬Sep1Liq | H2O, CH3OH, AcOH | MA, CH3CHO, 軽質ガス |
+| Column2 → ⑮Water | H2O, AcOH | CH3OH（→ M2） |
+
+### 5.3 触媒体積
+
+触媒に割り付ける。基準流量は両床とも F = ②ReactorIn（R1 入口）。
+
+| 床 | SV | 体積 |
+|---|---|---|
+| R1 MA 床 | 7,500 /h | V_MA = F·22.414e-3/7500 |
+| R2 ハイブリッド床 | 15,000 /h | V_hyb = F·22.414e-3/15000 |
+
+外側反復は全体積 V_tot = F·22.414e-3/5000 の 1 変数（割線法、最大 10 回、
+|g| ≤ 1e-4·V、初期値 V_SV(6.5 × 新鮮供給)、更新幅 0.2〜5 倍）。
+
+### 5.4 指標（plant4 版に追加したもの）
+
+`R1入口 DME/CO`、`R1 DME転化率`、`R2入口 H2/CO`、`触媒 MA床(R1)`、`触媒 hybrid(R2)`。
+出力ラベルは `p5R<改質>_<ケース>[_eta<η>]`、ファイルは `co2removal_<label>_plant5.{xlsx,html}`。
