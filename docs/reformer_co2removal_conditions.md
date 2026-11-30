@@ -308,3 +308,24 @@ Cond2 ┬⑩Cond2Gas ─[T-101]→ ⑱ScrubbedGas → SP-gas ┬⑯Purge
 
 `R1入口 DME/CO`、`R1 DME転化率`、`R2入口 H2/CO`、`触媒 MA床(R1)`、`触媒 hybrid(R2)`。
 出力ラベルは `p5R<改質>_<ケース>[_eta<η>]`、ファイルは `co2removal_<label>_plant5.{xlsx,html}`。
+
+---
+
+## 6. 前段 + 後段の同時除去（ab_recycle / ac_interstage）
+
+改質ガスに未転化の CO2 が多い条件（E・F は DryGas の CO2 が 26.8 / 19.3 mol%）向けに、
+反応に入る前の T-100 と、ループ内の塔を同時に使うケース。plant4 版と plant5 版にある。
+
+| ケース | 塔 | plant4 | plant5 |
+|---|---|---|---|
+| `ab_recycle` | T-100（改質器 DryGas → PlantFeed）＋ T-101（凝縮器ガス → パージ分岐） | ○（⑪Cond2Gas） | ○（⑩Cond2Gas） |
+| `ac_interstage` | T-100 ＋ T-102（④Cond1Gas → R2） | ○ | — |
+
+| 項目 | 内容 |
+|---|---|
+| 除去率 | 前段 T-100 は `--eta-up`（既定 0.99）、後段は `--eta`。`--eta-up` は組み合わせケースにしか効かない（`a_upstream` 単独は従来どおり `--eta`） |
+| ラベル | `p4RE_ab_recycle_up0.99_eta0.9`（前段の η を含む） |
+| 吸収塔の出力 | 前段 `co2removal_<label>_caustic_up.*`、後段 `co2removal_<label>_caustic.*` |
+| 指標 | 「除去 CO2」に加え「除去 CO2 前段」「除去 CO2 ループ」（全ケース共通で出力） |
+| 集計 | `merge_all_cases.py` の No.145〜198（前段 η = 0.99 固定、後段 η = 0.5 / 0.9 / 0.99）。サマリに「前段 η」列 |
+| 一括実行 | `run_all_cases.sh` の `RUNS` 5 番目の欄に前段 η（例 `plant5:E,F:ab_recycle:0.9,0.99:0.99`） |

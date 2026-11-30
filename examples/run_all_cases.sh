@@ -27,7 +27,7 @@
 # ────────────────────────────────────────────────────────────────────────
 # RUNS: 一部の組み合わせだけ回す
 # ────────────────────────────────────────────────────────────────────────
-# 空白区切りで「反応管:改質条件:除去位置:η」を並べる。各欄の中はカンマ区切り。
+# 空白区切りで「反応管:改質条件:除去位置:η[:前段η]」を並べる。各欄の中はカンマ区切り。
 #
 #   反応管    plant3 / plant4 / plant5
 #   改質条件  A〜F（E・F は 875℃・1.47 MPaG の供給全固定。example_reformer.CASES）
@@ -37,7 +37,11 @@
 #               b_recycle    (b) 循環: 凝縮器ガス → パージ分岐の手前
 #                              plant5 では「ハイブリッド床（R2）の後の Cond2 ガス」
 #               c_interstage (c) 段間: plant4 の Cond1 ガス → R2（「中間」）
-#   η         CO2 除去率
+#               ab_recycle   (a)+(b) 前段 T-100 と循環 T-101 を同時に（plant4 / plant5）
+#               ac_interstage (a)+(c) 前段 T-100 と段間 T-102 を同時に（plant4 のみ）
+#   η         CO2 除去率（組み合わせケースでは後段の塔の除去率）
+#   前段η     省略可。組み合わせケースの前段 T-100 の除去率（--eta-up、既定 0.99）。
+#             a_upstream 単独の除去率は η 欄のほう。plant3 には指定できない
 #
 # 1 項目 = 改質条件ごとに 1 回の実行（--reform が 1 条件しか取らないため）。
 #
@@ -84,6 +88,21 @@
 #     plant3 E,F の結果（co2removal_R{E,F}_*）が examples/output/reformer/ に出るので、
 #     集計前に OUT へコピーしてから merge_all_cases.py --outdir "$OUT" を回し直すこと。
 #
+# 例 4: 前段 + 後段の同時除去を E・F で（前段 0.99 固定、後段 0.9 と 0.99。計 12 ケース）
+#     SV_MODE=plant3 OUT=examples/output/reformer_sv3 JOBS=3 \
+#     RUNS="plant4:E,F:ab_recycle,ac_interstage:0.9,0.99:0.99 \
+#           plant5:E,F:ab_recycle:0.9,0.99:0.99" \
+#       bash examples/run_all_cases.sh
+#
+#     → p4RE_ab_recycle_up0.99_eta0.9 のように前段の η がラベルに入る。
+#
+# 例 5: 組み合わせケース No.145〜198 をすべて（plant4 36 + plant5 18 = 54 ケース、実行 12 回）。
+#       集計の索引は前段 η = 0.99 固定なので、前段η 欄は 0.99（省略しても既定 0.99）。
+#     SV_MODE=plant3 OUT=examples/output/reformer_sv3 JOBS=3 \
+#     RUNS="plant4:A,B,C,D,E,F:ab_recycle,ac_interstage:0.5,0.9,0.99:0.99 \
+#           plant5:A,B,C,D,E,F:ab_recycle:0.5,0.9,0.99:0.99" \
+#       bash examples/run_all_cases.sh
+#
 # 集計（merge_all_cases.py）は OUT にある結果をすべて拾う。今回回していないケースも
 # 前回の結果が OUT に残っていれば載るので、⚠️ **コード版の違う結果が混ざり得る**
 # （例: 合成速度論を VBF に替える前の JSON には "synthesis_model" が無い）。
@@ -119,14 +138,15 @@ script_for() {                    # $1=plant3|plant4|plant5
     esac
 }
 
-run_one() {                       # $1=plant $2=改質条件 $3=除去位置 $4=η $5=ログ
-    local plant=$1 R=$2 cases=$3 etas=$4 log=$5 script extra=()
+run_one() {                       # $1=plant $2=改質条件 $3=除去位置 $4=η $5=ログ $6=前段η(空可)
+    local plant=$1 R=$2 cases=$3 etas=$4 log=$5 eta_up=${6:-} script extra=()
     script=$(script_for "$plant")
     case "$plant" in
         plant3) extra=() ;;
         plant4) extra=(--sv-mode "$SV_MODE") ;;
         plant5) extra=() ;;
     esac
+    [ -n "$eta_up" ] && extra+=(--eta-up "$eta_up")
     # plant3 版は --outdir を持たない（出力先は examples/output/reformer/ 固定）
     local common=("${COMMON[@]}")
     [ "$plant" = plant3 ] && common=(--solve-tol 1e-4 --stop-at-tol)
@@ -140,16 +160,19 @@ run_one() {                       # $1=plant $2=改質条件 $3=除去位置 $4=
 LOGS=()                           # 結合用: "plant R logpath"
 i=0
 for item in $RUNS; do
-    IFS=: read -r plant reforms cases etas <<< "$item"
+    IFS=: read -r plant reforms cases etas eta_up <<< "$item"
     if [ -z "${etas:-}" ]; then
-        echo "RUNS の書式エラー: '$item'（反応管:改質条件:除去位置:η）" >&2; exit 1
+        echo "RUNS の書式エラー: '$item'（反応管:改質条件:除去位置:η[:前段η]）" >&2; exit 1
+    fi
+    if [ "$plant" = plant3 ] && [ -n "${eta_up:-}" ]; then
+        echo "RUNS: plant3 には前段η を指定できない: '$item'" >&2; exit 1
     fi
     script_for "$plant" > /dev/null
     for R in ${reforms//,/ }; do
         i=$((i + 1))
         log="$OUT/sweep_${plant}_${R}_${i}.log"
         LOGS+=("$plant $R $log")
-        run_one "$plant" "$R" "$cases" "$etas" "$log" &
+        run_one "$plant" "$R" "$cases" "$etas" "$log" "${eta_up:-}" &
         while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n; done
     done
 done

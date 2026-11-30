@@ -392,8 +392,14 @@ def caustic_scrubber(gas_in: dict[str, float], eta: float, *,
     return problem, ScrubGas, Spent, Caustic
 
 
-def report_caustic(label: str, gas_in: dict[str, float], eta: float, *, name: str):
-    """吸収塔を解いて薬剤収支を出し、xlsx と Mermaid を書き出す。"""
+def report_caustic(label: str, gas_in: dict[str, float], eta: float, *, name: str,
+                   kind: str = "caustic"):
+    """吸収塔を解いて薬剤収支を出し、xlsx と Mermaid を書き出す。
+
+    出力は co2removal_{label}_{kind}.{xlsx,html}。塔が 1 基のケースは既定の "caustic"。
+    前段 + 後段の 2 基を同時に使うケース（ab_recycle / ac_interstage）は前段を
+    "caustic_up" にして、後段の "caustic" と上書きし合わないようにする。
+    """
     problem, ScrubGas, Spent, Caustic = caustic_scrubber(gas_in, eta, name=name)
     co2_removed = eta * gas_in.get("CO2", 0.0)
     naoh = Caustic.flow_of("NaOH")
@@ -412,10 +418,10 @@ def report_caustic(label: str, gas_in: dict[str, float], eta: float, *, name: st
     print(f"原子収支          : Reaction が生成時に検査済 "
           f"({CAUSTIC.element_balance()})")
 
-    to_excel(problem.streams, os.path.join(OUT, f"co2removal_{label}_caustic.xlsx"),
-             sheet=sheet_name(f"{label}_caustic"),
+    to_excel(problem.streams, os.path.join(OUT, f"co2removal_{label}_{kind}.xlsx"),
+             sheet=sheet_name(f"{label}_{kind}"),
              basis=MERGE_BASIS, components=MERGE_COMPONENTS)
-    export_mermaid(problem, os.path.join(OUT, f"co2removal_{label}_caustic.html"),
+    export_mermaid(problem, os.path.join(OUT, f"co2removal_{label}_{kind}.html"),
                    title=f"{name} NaOH scrubber ({label}, eta={eta:.0%})", style="diamond")
     return Spent
 

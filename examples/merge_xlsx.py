@@ -66,7 +66,8 @@ from openpyxl.utils import get_column_letter
 OUT = os.path.join(os.path.dirname(__file__), "output")
 
 #: 結合対象になりうる全種別（ラベル探索用）。plant3 / plant4 / plant5 版で後段が変わる。
-ALL_KINDS = ("reformer", "plant3", "plant4", "plant5", "caustic")
+#: caustic_up は前段 + 後段の 2 基を使うケース（ab_recycle / ac_interstage）の前段 T-100。
+ALL_KINDS = ("reformer", "plant3", "plant4", "plant5", "caustic", "caustic_up")
 
 
 def block_plan(label: str) -> list[tuple[str, int, str]]:
@@ -79,6 +80,12 @@ def block_plan(label: str) -> list[tuple[str, int, str]]:
         a_upstream    改質器(100) → T-100 吸収塔(200) → プラント(300)
         b_recycle     改質器(100) → プラント(300) → T-101 吸収塔(400)
         c_interstage  改質器(100) → プラント(300) → T-102 吸収塔(400)   ← plant4 のみ
+        ab_recycle    改質器(100) → T-100(200) → プラント(300) → T-101(400)
+        ac_interstage 改質器(100) → T-100(200) → プラント(300) → T-102(400)   ← plant4 のみ
+
+    組み合わせケースの前段 T-100 は co2removal_{label}_caustic_up.xlsx から読む
+    （後段の塔が caustic を使うため）。ラベル "ab_recycle" は "b_recycle" を、
+    "ac_interstage" は "c_interstage" を部分文字列に含むので、**組み合わせを先に判定する**。
 
     100 番刻みなのは、1 ブロックのストリームが増えても衝突しないため。
     桁を見れば結合シートだけで出どころが分かる。
@@ -100,16 +107,21 @@ def block_plan(label: str) -> list[tuple[str, int, str]]:
              "plant4": ("plant4", 300, "MA プラント (plant4: 2段反応器)"),
              "plant5": ("plant5", 300, "MA プラント (plant5: カルボニル化床 → ハイブリッド床)"),
              }[kind]
+    up_pos = f"改質器⑥DryGas → {kind}①Steam1 の間"
+    loop_pos = {"plant3": "plant3 の⑤CondGas → ⑬ScrubbedGas の間",
+                "plant4": "plant4 の⑪Cond2Gas → ⑰ScrubbedGas の間",
+                "plant5": "plant5 の⑩Cond2Gas → ⑱ScrubbedGas の間"}[kind]
+    if "_ab_recycle" in label:       # 前段 + 循環（組み合わせを先に判定する）
+        return [reformer, ("caustic_up", 200, f"苛性ソーダ吸収塔 T-100（{up_pos}）"),
+                plant, ("caustic", 400, f"苛性ソーダ吸収塔 T-101（{loop_pos}）")]
+    if "_ac_interstage" in label:    # 前段 + 段間（plant4 のみ）
+        return [reformer, ("caustic_up", 200, f"苛性ソーダ吸収塔 T-100（{up_pos}）"),
+                plant,
+                ("caustic", 400, "苛性ソーダ吸収塔 T-102（plant4 の④Cond1Gas → R2 の間）")]
     if "a_upstream" in label:
-        dst = f"{kind}①Steam1"
-        return [reformer,
-                ("caustic", 200, f"苛性ソーダ吸収塔 T-100（改質器⑥DryGas → {dst} の間）"),
-                plant]
+        return [reformer, ("caustic", 200, f"苛性ソーダ吸収塔 T-100（{up_pos}）"), plant]
     if "b_recycle" in label:
-        pos = {"plant3": "plant3 の⑤CondGas → ⑬ScrubbedGas の間",
-               "plant4": "plant4 の⑪Cond2Gas → ⑰ScrubbedGas の間",
-               "plant5": "plant5 の⑩Cond2Gas → ⑱ScrubbedGas の間"}[kind]
-        return [reformer, plant, ("caustic", 400, f"苛性ソーダ吸収塔 T-101（{pos}）")]
+        return [reformer, plant, ("caustic", 400, f"苛性ソーダ吸収塔 T-101（{loop_pos}）")]
     if "c_interstage" in label:      # plant4 のみ: 段間（Cond1Gas → R2）
         return [reformer, plant,
                 ("caustic", 400, "苛性ソーダ吸収塔 T-102（plant4 の④Cond1Gas → R2 の間）")]

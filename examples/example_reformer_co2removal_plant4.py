@@ -277,6 +277,28 @@ plant3 版と揃えて書いてある。1e-6 のような厳しい値にする�
 xlsx は 3 つとも plant3 版と同じ MERGE_BASIS / MERGE_COMPONENTS で行構造を揃えて
 あるので、merge_xlsx.py が列を連結するだけで 1 枚のストリーム表になる。
 
+■ 前段 + 後段の同時除去（ab_recycle / ac_interstage）
+
+改質ガスに未転化の CO2 が多い条件（E・F は DryGas の CO2 が 26.8 / 19.3 mol%）では、
+反応に入る前に抜く (a) と、ループ内で WGS が生む CO2 を抜く (b)/(c) を同時に使える:
+
+    ab_recycle     T-100（改質器 DryGas → PlantFeed）＋ T-101（Cond2Gas → パージ分岐）
+    ac_interstage  T-100（改質器 DryGas → PlantFeed）＋ T-102（Cond1Gas → R2）
+
+除去率は塔ごとに別に与える。前段 T-100 は --eta-up（既定 0.99）、後段は --eta。
+--eta-up は組み合わせケースにしか効かない（a_upstream 単独の除去率は従来どおり --eta）。
+ラベルは前段の η も含む: p4RE_ab_recycle_up0.99_eta0.9。吸収塔の出力は前段が
+co2removal_<label>_caustic_up.*、後段が co2removal_<label>_caustic.*。
+
+    # E・F で前段 0.99 + 後段（循環 / 段間）0.9・0.99
+    for R in E F; do
+      python3 -u examples/example_reformer_co2removal_plant4.py --reform $R \
+        --cases ab_recycle,ac_interstage --eta-up 0.99 --eta 0.9,0.99 \
+        --sv-mode plant3 --outdir examples/output/reformer_sv3 --stop-at-tol
+    done
+
+一括実行は run_all_cases.sh の RUNS 5 番目の欄（前段 η）で指定する。
+
 ■ メタノール合成の速度論モデル（--synthesis-model）
 
 R1 ハイブリッド床の合成側は **既定が VBF**（Vanden Bussche–Froment 1996 原著の前指数）。
@@ -351,7 +373,23 @@ CASES = {
     "a_upstream":    (True,  "recycle",    "T-100", "(a) 前段: 改質器の下流"),
     "b_recycle":     (False, "recycle",    "T-101", "(b) 循環: Cond2Gas → パージ分岐"),
     "c_interstage":  (False, "interstage", "T-102", "(c) 段間: Cond1Gas → R2"),
+    # 前段 + 後段の同時除去。前段 T-100 の除去率は --eta-up、後段は --eta
+    "ab_recycle":    (True,  "recycle",    "T-101", "(a)+(b) 前段 + 循環"),
+    "ac_interstage": (True,  "interstage", "T-102", "(a)+(c) 前段 + 段間"),
 }
+#: 前段と後段の塔を同時に使うケース
+COMBO = ("ab_recycle", "ac_interstage")
+#: 組み合わせケースの前段 T-100 の除去率（--eta-up の既定。E・F の条件表の値）
+ETA_UP_DEFAULT = 0.99
+
+
+def case_label(reform: str, tag: str, eta: float, eta_up: float) -> str:
+    """出力ファイル名の接頭辞。組み合わせケースは前段の η も入れる（上書き防止）。"""
+    if tag == "baseline":
+        return f"p4R{reform}_baseline"
+    if tag in COMBO:
+        return f"p4R{reform}_{tag}_up{eta_up:g}_eta{eta:g}"
+    return f"p4R{reform}_{tag}_eta{eta:g}"
 
 
 def run_case(tag: str, eta: float, purge: float, reform: dict, label: str,
@@ -359,17 +397,22 @@ def run_case(tag: str, eta: float, purge: float, reform: dict, label: str,
              stop_at_tol: bool = False, solver_tols: float = 1e-12,
              x_scale: str | float = "jac",
              sv_mode: str = p4.SV_MODE_DEFAULT,
-             synthesis_model: str = p4.SYNTHESIS_MODEL) -> dict:
+             synthesis_model: str = p4.SYNTHESIS_MODEL,
+             eta_up: float = ETA_UP_DEFAULT) -> dict:
     """1 ケース解いて、改質側 + plant4 側の指標を返す。
 
     synthesis_model は R1 のメタノール合成速度論（"VBF" 既定 / "KOGAS"）。
+    eta_up は組み合わせケース（ab_recycle / ac_interstage）の前段 T-100 の除去率。
     """
     use_upstream, position, tower, title = CASES[tag]
-    print(f"\n{'=' * 78}\n=== {label}  {title}（η={eta:.0%}, パージ率={purge:.0%}, "
+    combo = tag in COMBO
+    up = f"前段 η={eta_up:.0%}, 後段 " if combo else ""
+    print(f"\n{'=' * 78}\n=== {label}  {title}（{up}η={eta:.0%}, パージ率={purge:.0%}, "
           f"合成速度論={synthesis_model}）\n{'=' * 78}")
 
-    # --- 前工程（改質器）。(a) のときだけ改質器側に T-100 を置く ---
-    ref_removal = eta if use_upstream else None
+    # --- 前工程（改質器）。(a) を含むときだけ改質器側に T-100 を置く ---
+    ref_eta = eta_up if combo else eta          # a_upstream 単独は --eta が前段の除去率
+    ref_removal = ref_eta if use_upstream else None
     rp, rst = rf.solve_case(reform, co2_removal=ref_removal)
     DryGas, PlantFeed = rst[3], rst[5]
     rsum = rf.summary(reform, rp, rst)
@@ -385,10 +428,12 @@ def run_case(tag: str, eta: float, purge: float, reform: dict, label: str,
                    title=f"Reformer + CO2 removal ({label})", style="diamond")
 
     if use_upstream:
+        # 組み合わせケースは後段の塔と出力名が衝突しないよう kind を分ける
         cr.report_caustic(label, {f: DryGas.flow_of(f) for f in DryGas.formulas},
-                          eta, name=tower)
+                          ref_eta, name="T-100",
+                          kind="caustic_up" if combo else "caustic")
 
-    # --- 後工程（plant4）。(b)/(c) のときだけ plant4 の中に塔を置く ---
+    # --- 後工程（plant4）。(b)/(c) を含むときだけ plant4 の中に塔を置く ---
     feed = rf.plant_feed(PlantFeed)
     plant_removal = None if tag in ("baseline", "a_upstream") else eta
     problem, streams, v = p4.solve_with_sv(
@@ -428,6 +473,8 @@ def run_case(tag: str, eta: float, purge: float, reform: dict, label: str,
     return {
         "供給 CO2 [mol/h]": Steam1.flow_of("CO2"),
         "除去 CO2 [mol/h]": up_removed + loop_removed,
+        "除去 CO2 前段 [mol/h]": up_removed,
+        "除去 CO2 ループ [mol/h]": loop_removed,
         "反応器入口 [mol/h]": n_in,
         "反応器入口 CO2 [mol%]": ReactorIn.flow_of("CO2") / n_in * 100,
         "反応器入口 CO  [mol%]": ReactorIn.flow_of("CO") / n_in * 100,
@@ -457,8 +504,9 @@ def run_case(tag: str, eta: float, purge: float, reform: dict, label: str,
 
 def write_metrics(label: str, tag: str, eta: float, metrics: dict, *,
                   plant: str, reform: str, note: str = "",
-                  synthesis_model: str = p4.SYNTHESIS_MODEL) -> None:
-    """指標を xlsx の隣に JSON で残す。
+                  synthesis_model: str = p4.SYNTHESIS_MODEL,
+                  eta_up: float | None = None) -> None:
+    """指標を xlsx の隣に JSON で残す。eta_up は組み合わせケースの前段除去率（他は None）。
 
     サマリ集計（merge_all_cases.py）は元々この指標を**標準出力の比較表**から
     拾っていた。だが表は画面に出るだけなので、`| tee` を付け忘れて回すと
@@ -473,7 +521,7 @@ def write_metrics(label: str, tag: str, eta: float, metrics: dict, *,
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"label": label, "plant": plant, "reform": reform,
                    "case": tag, "eta": eta, "note": note,
-                   "synthesis_model": synthesis_model,
+                   "synthesis_model": synthesis_model, "eta_up": eta_up,
                    "metrics": metrics}, f, ensure_ascii=False, indent=1)
 
 
@@ -482,7 +530,11 @@ def main():
     ap = argparse.ArgumentParser(
         description="CO2 除去位置 (a)/(b)/(c) の比較 — 後工程 plant4")
     ap.add_argument("--eta", default="0.90",
-                    help="CO2 除去率。カンマ区切りで複数指定すると η スイープ")
+                    help="CO2 除去率。カンマ区切りで複数指定すると η スイープ。"
+                         "組み合わせケース（ab_recycle / ac_interstage）では後段の除去率")
+    ap.add_argument("--eta-up", type=float, default=ETA_UP_DEFAULT,
+                    help=f"組み合わせケースの前段 T-100 の除去率（既定 {ETA_UP_DEFAULT:g}）。"
+                         "a_upstream 単独には効かない（そちらは --eta）")
     ap.add_argument("--cases", default="baseline,b_recycle,c_interstage",
                     help=f"実行するケース（{'/'.join(CASES)}）をカンマ区切りで")
     ap.add_argument("--reform", default=DEFAULT_REFORM,
@@ -550,15 +602,16 @@ def main():
     plan: list[tuple[str, float, str]] = []
     for tag in tags:
         if tag == "baseline":
-            plan.append((tag, 0.0, f"p4R{args.reform}_baseline"))
+            plan.append((tag, 0.0, case_label(args.reform, tag, 0.0, args.eta_up)))
         else:
             for eta in etas:
-                plan.append((tag, eta, f"p4R{args.reform}_{tag}_eta{eta:g}"))
+                plan.append((tag, eta, case_label(args.reform, tag, eta, args.eta_up)))
 
     print(f"実行計画: {len(plan)} runs（plant4 は 1 run 15〜30 分, "
           f"合成速度論={args.synthesis_model}）")
     for _tag, eta, label in plan:
-        print(f"  - {label}  η={eta:.0%}")
+        up = f"前段 η={args.eta_up:.0%} + 後段 " if _tag in COMBO else ""
+        print(f"  - {label}  {up}η={eta:.0%}")
 
     # 1 ケースが収束判定を外しても 1 桁緩めて 1 回だけ再試行する（plant3 版と同じ）。
     # plant4 は既定 solve_tol が 1e-4（PFR の積分誤差で残差が 3e-6 で頭打ちになるため）
@@ -579,10 +632,12 @@ def main():
                                       stop_at_tol=args.stop_at_tol,
                                       solver_tols=args.solver_tols,
                                       x_scale=xs, sv_mode=args.sv_mode,
-                                      synthesis_model=args.synthesis_model)
+                                      synthesis_model=args.synthesis_model,
+                                      eta_up=args.eta_up)
             write_metrics(label, tag, eta, results[label],
                           plant="plant4", reform=args.reform,
-                          synthesis_model=args.synthesis_model)
+                          synthesis_model=args.synthesis_model,
+                          eta_up=args.eta_up if tag in COMBO else None)
             print(f"[{i}/{len(plan)}] {label} 完了 ({time.time() - t0:.0f}s)")
         except Exception as e:                      # noqa: BLE001 — 打ち切らず続行
             print(f"[{i}/{len(plan)}] {label} 1回目失敗: {type(e).__name__}: {e}")
@@ -594,11 +649,13 @@ def main():
                                           stop_at_tol=args.stop_at_tol,
                                           solver_tols=args.solver_tols,
                                           x_scale=xs, sv_mode=args.sv_mode,
-                                          synthesis_model=args.synthesis_model)
+                                          synthesis_model=args.synthesis_model,
+                                          eta_up=args.eta_up)
                 retried.append(label)
                 write_metrics(label, tag, eta, results[label],
                               plant="plant4", reform=args.reform, note="緩和判定",
-                              synthesis_model=args.synthesis_model)
+                              synthesis_model=args.synthesis_model,
+                              eta_up=args.eta_up if tag in COMBO else None)
                 print(f"[{i}/{len(plan)}] {label} 完了（緩和判定） "
                       f"({time.time() - t0:.0f}s)")
             except Exception as e2:                 # noqa: BLE001

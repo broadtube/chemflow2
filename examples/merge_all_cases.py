@@ -42,7 +42,18 @@ docs や過去の議論は「No.67」のように番号で参照している）�
             D: No.124〜130     E: No.131〜137     F: No.138〜144
 
 plant5 は除去位置が baseline / a_upstream / b_recycle の 3 種なので 7 ケース刻み
-（plant3 と同じ）。**追加ケースは結果（JSON か結合 xlsx）があるものだけを出力する**。
+（plant3 と同じ）。
+
+前段 + 後段の同時除去（ab_recycle / ac_interstage）はさらにその後ろ。前段 T-100 の
+除去率は 0.99 に固定し（ETA_UP）、後段の η だけを 0.5 / 0.9 / 0.99 で振る:
+
+    plant4  A〜F × (ab_recycle, ac_interstage) × 3   No.145〜180（改質条件ごとに 6 刻み）
+            A: 145〜150  B: 151〜156  C: 157〜162  D: 163〜168  E: 169〜174  F: 175〜180
+    plant5  A〜F × ab_recycle × 3                     No.181〜198（改質条件ごとに 3 刻み）
+            A: 181〜183  B: 184〜186  C: 187〜189  D: 190〜192  E: 193〜195  F: 196〜198
+
+ラベルは p4RE_ab_recycle_up0.99_eta0.9 のように前段の η を含む。サマリの「吸収率 η」は
+後段の η、「前段 η」は前段 T-100 の η（a_upstream 単独はその η、組み合わせは 0.99）。**追加ケースは結果（JSON か結合 xlsx）があるものだけを出力する**。
 一部だけ回したときに、回していない 76 ケースが空行で並ぶのを避けるため。
 No.1〜68 は従来どおり常に全行を出す（未計算は空欄）。
 
@@ -142,6 +153,13 @@ RUNS に「反応管:改質条件:除去位置:η」を並べる。例（追加�
           plant5:E,F:baseline,b_recycle:0.99" \
       bash examples/run_all_cases.sh
 
+前段 + 後段の同時除去（ab_recycle / ac_interstage、No.145〜198）は 5 番目の欄に前段 η:
+
+    SV_MODE=plant3 OUT=examples/output/reformer_sv3 JOBS=3 \
+    RUNS="plant4:E,F:ab_recycle,ac_interstage:0.9,0.99:0.99 \
+          plant5:E,F:ab_recycle:0.9,0.99:0.99" \
+      bash examples/run_all_cases.sh
+
 書式と他の例は run_all_cases.sh 冒頭のコメントを参照。
 
 ────────────────────────────────────────────────────────────────────────
@@ -190,7 +208,12 @@ INDEX_PLAN = [
     ("plant3", "EF", CASES3, "R", False),
     ("plant4", "EF", CASES4, "p4R", False),
     ("plant5", "ABCDEF", CASES5, "p5R", False),
+    ("plant4", "ABCDEF", ["ab_recycle", "ac_interstage"], "p4R", False),
+    ("plant5", "ABCDEF", ["ab_recycle"], "p5R", False),
 ]
+#: 前段 + 後段の同時除去ケースと、その前段 T-100 の除去率（索引では固定）
+COMBO = ("ab_recycle", "ac_interstage")
+ETA_UP = 0.99
 
 # サマリ表の指標名。**plant3 と plant4 で違う**ので別々に持つ。
 # plant4 は 2 段反応器なので R2 入口の組成と触媒 2 床の内訳が増え、代わりに
@@ -264,7 +287,10 @@ ALIAS = {"全触媒体積 [mL]": "触媒 合計 [mL]"}
 
 # サマリの指標列 = 両者の和集合（初出順）。片方にしか無い指標は他方で空欄になる。
 SUMMARY_METRICS: list[str] = []
-for _m in METRICS3 + METRICS4 + METRICS5:
+# 除去 CO2 の前段 / ループ内訳は JSON にだけある（ログ解析の指標リストには入れない。
+# 入れると内訳を出していなかった頃のログが行数不一致で読めなくなる）。
+EXTRA_METRICS = ["除去 CO2 前段 [mol/h]", "除去 CO2 ループ [mol/h]"]
+for _m in METRICS3 + METRICS4 + METRICS5 + EXTRA_METRICS:
     _m = ALIAS.get(_m, _m)
     if _m not in SUMMARY_METRICS:
         SUMMARY_METRICS.append(_m)
@@ -317,7 +343,7 @@ DERIVED = [
 # ケース索引
 # ────────────────────────────────────────────────────────────────
 def build_index() -> list[dict]:
-    """No.1〜144 の索引。label は出力 xlsx のファイル名接頭辞と一致する。
+    """No.1〜198 の索引。label は出力 xlsx のファイル名接頭辞と一致する。
 
     "core" は既存の No.1〜68 か否か。追加ケース（core=False）は結果のあるものだけ出力する。
     """
@@ -327,14 +353,21 @@ def build_index() -> list[dict]:
             for case in cases:
                 etas = [None] if case == "baseline" else ETAS
                 for eta in etas:
-                    label = (f"{pref}{reformer}_baseline" if eta is None
-                             else f"{pref}{reformer}_{case}_eta{eta:g}")
+                    if eta is None:
+                        label = f"{pref}{reformer}_baseline"
+                    elif case in COMBO:
+                        label = f"{pref}{reformer}_{case}_up{ETA_UP:g}_eta{eta:g}"
+                    else:
+                        label = f"{pref}{reformer}_{case}_eta{eta:g}"
+                    eta_up = (ETA_UP if case in COMBO
+                              else eta if case == "a_upstream" else None)
                     rows.append({
                         "no": len(rows) + 1,
                         "plant": plant,
                         "reformer": reformer,
                         "case": case,
                         "eta": eta,
+                        "eta_up": eta_up,
                         "label": label,
                         "core": core,
                     })
@@ -588,8 +621,8 @@ def derive(data: dict) -> dict:
     rin = find(3, "ReactorIn")
     purge = find(3, "Purge")
     recyc = find(3, "RecycleGas")
-    gasin = find(2, "GasIn") or find(4, "GasIn")        # 吸収塔（前段/後段）
-    caustic = find(2, "Caustic") or find(4, "Caustic")
+    # 吸収塔は前段(200)・後段(400)のどちらか 1 基、組み合わせケースでは両方
+    towers = [b for b in (2, 4) if find(b, "GasIn") is not None]
 
     c_in = carbon(feed)
     out: dict = {}
@@ -599,13 +632,17 @@ def derive(data: dict) -> dict:
 
     ma_c = (comp(find(3, "MethylAcetate"), "CH3COOCH3") or 0) * 3
     # 吸収塔が抜いた CO2 = 回収量。CO2Vent は結合シートに列が無いケースがあるので、
-    # 吸収塔の入口−出口で数える（baseline は吸収塔が無いので 0）。
-    scrub = find(2, "ScrubbedGas") or find(4, "ScrubbedGas")
+    # 吸収塔の入口−出口で数える（baseline は吸収塔が無いので 0、2 基なら合計）。
     removed = 0.0
-    if gasin is not None and scrub is not None:
-        gi, so = comp(gasin, "CO2"), comp(scrub, "CO2")
+    for b in towers:
+        gi, so = comp(find(b, "GasIn"), "CO2"), comp(find(b, "ScrubbedGas"), "CO2")
         if gi is not None and so is not None:
-            removed = gi - so
+            removed += gi - so
+
+    def tower_sum(get):
+        vals = [get(b) for b in towers]
+        vals = [v for v in vals if v is not None]
+        return sum(vals) if vals else None
 
     out["C効率(戻) [%]"] = pct(ma_c, None if c_in is None else c_in - removed)
     out["C効率(捨) [%]"] = pct(ma_c, c_in)
@@ -619,8 +656,9 @@ def derive(data: dict) -> dict:
     out["循環比 [-]"] = None if not fresh or rec_v is None else rec_v / fresh
     out["パージガス [mol/h]"] = total(purge)
     out["反応器入口 [NL/h]"] = total(rin, "NL/h")
-    out["吸収塔ガス処理量 [mol/h]"] = total(gasin)
-    out["NaOH 消費 [mol/h]"] = comp(caustic, "NaOH")
+    # 2 基のケースは両塔の合計（塔径は塔ごとに別だが、薬剤・処理規模の総量として見る）
+    out["吸収塔ガス処理量 [mol/h]"] = tower_sum(lambda b: total(find(b, "GasIn")))
+    out["NaOH 消費 [mol/h]"] = tower_sum(lambda b: comp(find(b, "Caustic"), "NaOH"))
     return out
 
 
@@ -631,7 +669,7 @@ def write_summary(index: list[dict], path: str) -> None:
     wb = Workbook()
     ws = wb.active
     ws.title = "summary"
-    head = (["No.", "反応管", "改質条件", "吸収塔", "吸収率 η", "ラベル", "備考"]
+    head = (["No.", "反応管", "改質条件", "吸収塔", "吸収率 η", "前段 η", "ラベル", "備考"]
             + SUMMARY_METRICS + DERIVED)
     ws.append(head)
     for c in ws[1]:
@@ -639,12 +677,12 @@ def write_summary(index: list[dict], path: str) -> None:
         c.alignment = Alignment(horizontal="center", wrap_text=True)
     for rec in index:
         ws.append([rec["no"], rec["plant"], rec["reformer"], rec["case"],
-                   rec["eta"], rec["label"], rec.get("備考", "")]
+                   rec["eta"], rec["eta_up"], rec["label"], rec.get("備考", "")]
                   + [rec.get(m) for m in SUMMARY_METRICS + DERIVED])
-    ws.freeze_panes = "H2"
-    for i, w in enumerate([6, 9, 10, 14, 10, 24, 11], 1):
+    ws.freeze_panes = "I2"
+    for i, w in enumerate([6, 9, 10, 14, 10, 10, 30, 11], 1):
         ws.column_dimensions[get_column_letter(i)].width = w
-    for i in range(8, 8 + len(SUMMARY_METRICS) + len(DERIVED)):
+    for i in range(9, 9 + len(SUMMARY_METRICS) + len(DERIVED)):
         ws.column_dimensions[get_column_letter(i)].width = 15
     ws.auto_filter.ref = ws.dimensions
     wb.save(path)
@@ -661,8 +699,9 @@ def write_balance(index: list[dict], merged: dict[int, dict], path: str) -> None
         data = merged.get(rec["no"])
         ws = wb.create_sheet(sheet_name(rec))
         eta = "—" if rec["eta"] is None else f"{rec['eta']:g}"
+        eta_up = "—" if rec["eta_up"] is None else f"{rec['eta_up']:g}"
         ws.append([f"No.{rec['no']}", rec["plant"], f"改質条件 {rec['reformer']}",
-                   rec["case"], f"η={eta}", rec["label"]])
+                   rec["case"], f"η={eta}", f"前段η={eta_up}", rec["label"]])
         ws["A1"].font = bold
         if data is None:
             ws.append(["(結合 xlsx が見つかりません)"])
@@ -695,7 +734,7 @@ def write_long(index: list[dict], merged: dict[int, dict], path: str) -> list[st
     ws = wb.active
     ws.title = "streams"
     units = ["mol/h", "mol%", "g/h", "NL/h"]
-    head = ["No.", "反応管", "改質条件", "吸収塔", "吸収率 η", "ラベル",
+    head = ["No.", "反応管", "改質条件", "吸収塔", "吸収率 η", "前段 η", "ラベル",
             "ブロック", "通番", "ストリーム", "T [°C]", "P", "Phase", "成分"] + units
     ws.append(head)
     for c in ws[1]:
@@ -710,7 +749,7 @@ def write_long(index: list[dict], merged: dict[int, dict], path: str) -> list[st
             continue
         body, meta, sections = data["body"], data["meta"], data["sections"]
         base = [rec["no"], rec["plant"], rec["reformer"], rec["case"],
-                rec["eta"], rec["label"]]
+                rec["eta"], rec["eta_up"], rec["label"]]
         for st in data["streams"]:
             c = st["col"]
 
@@ -731,10 +770,10 @@ def write_long(index: list[dict], merged: dict[int, dict], path: str) -> list[st
                 ws.append(base + head3 + [comp] + vals)
                 n += 1
 
-    ws.freeze_panes = "N2"
-    for i, w in enumerate([6, 9, 10, 14, 10, 24, 30, 8, 18, 10, 11, 8, 14], 1):
+    ws.freeze_panes = "O2"
+    for i, w in enumerate([6, 9, 10, 14, 10, 10, 30, 30, 8, 18, 10, 11, 8, 14], 1):
         ws.column_dimensions[get_column_letter(i)].width = w
-    for i in range(14, 14 + len(units)):
+    for i in range(15, 15 + len(units)):
         ws.column_dimensions[get_column_letter(i)].width = 14
     ws.auto_filter.ref = ws.dimensions
     wb.save(path)
