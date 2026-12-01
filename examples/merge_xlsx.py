@@ -81,7 +81,7 @@ def block_plan(label: str) -> list[tuple[str, int, str]]:
         b_recycle     改質器(100) → プラント(300) → T-101 吸収塔(400)
         c_interstage  改質器(100) → プラント(300) → T-102 吸収塔(400)   ← plant4 のみ
         ab_recycle    改質器(100) → T-100(200) → プラント(300) → T-101(400)
-        ac_interstage 改質器(100) → T-100(200) → プラント(300) → T-102(400)   ← plant4 のみ
+        ac_interstage 改質器(100) → T-100(200) → プラント(300) → T-102(400)
 
     組み合わせケースの前段 T-100 は co2removal_{label}_caustic_up.xlsx から読む
     （後段の塔が caustic を使うため）。ラベル "ab_recycle" は "b_recycle" を、
@@ -114,10 +114,11 @@ def block_plan(label: str) -> list[tuple[str, int, str]]:
     if "_ab_recycle" in label:       # 前段 + 循環（組み合わせを先に判定する）
         return [reformer, ("caustic_up", 200, f"苛性ソーダ吸収塔 T-100（{up_pos}）"),
                 plant, ("caustic", 400, f"苛性ソーダ吸収塔 T-101（{loop_pos}）")]
-    if "_ac_interstage" in label:    # 前段 + 段間（plant4 のみ）
+    if "_ac_interstage" in label:    # 前段 + 段間（plant4: Cond1Gas → R2 / plant5: → M2）
+        mid_pos = {"plant4": "plant4 の④Cond1Gas → R2 の間",
+                   "plant5": "plant5 の④Cond1Gas → M2 の間"}[kind]
         return [reformer, ("caustic_up", 200, f"苛性ソーダ吸収塔 T-100（{up_pos}）"),
-                plant,
-                ("caustic", 400, "苛性ソーダ吸収塔 T-102（plant4 の④Cond1Gas → R2 の間）")]
+                plant, ("caustic", 400, f"苛性ソーダ吸収塔 T-102（{mid_pos}）")]
     if "a_upstream" in label:
         return [reformer, ("caustic", 200, f"苛性ソーダ吸収塔 T-100（{up_pos}）"), plant]
     if "b_recycle" in label:

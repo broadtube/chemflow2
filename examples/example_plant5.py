@@ -101,16 +101,24 @@ def volume_for(n_molh: float) -> float:
 def build(v_tot: float, seed: dict[str, np.ndarray] | None = None,
           feed: dict[str, float] | None = None,
           co2_removal: float | None = None, purge: float = PURGE,
+          co2_position: str = "recycle",
           synthesis_model: str = SYNTHESIS_MODEL):
     """全触媒体積 v_tot [m³] のフローシートを組む（MA 床 : ハイブリッド床 = 2 : 1）。
 
     feed を渡すと新鮮供給の組成を差し替えられる（改質器の DryGas を流し込むため。既定は STEAM1）。
     synthesis_model で R2 のメタノール合成速度論を "VBF"(既定) / "KOGAS" から選ぶ。
 
-    co2_removal に除去率 η を渡すと、**Cond2 のガス側とパージ分岐の間**に CO2 除去塔を挿す:
-        Cond2Gas ─[T-101]→ ScrubbedGas ─[SP-gas]→ Purge / RecycleGas → M1
+    co2_removal に除去率 η を渡すと CO2 除去塔を 1 段挿す。位置は co2_position で選ぶ:
+
+        "recycle"      Cond2 のガス側とパージ分岐の間（ハイブリッド床の後）
+                       Cond2Gas ─[T-101]→ ScrubbedGas ─[SP-gas]→ Purge / RecycleGas → M1
+        "interstage"   Cond1 のガス側と M2 の間（MA 床とハイブリッド床の間）
+                       Cond1Gas ─[T-102]→ ScrubbedGas → M2 → R2
+
     塔は「CO2 だけを η の割合で抜く分離器」なので Separator 1 個 + 回収率制約 1 本で表す。
     """
+    if co2_position not in ("recycle", "interstage"):
+        raise ValueError('co2_position は "recycle" か "interstage"')
     def S(i: int, cond: StreamCondition = gas) -> Stream:
         nm = NAMES[i - 1]
         return Stream(C, name=nm, order=i, condition=cond,
@@ -135,17 +143,22 @@ def build(v_tot: float, seed: dict[str, np.ndarray] | None = None,
     Purge       = S(16)
     RecycleGas  = S(17)         # → M1
 
-    # --- CO2 除去塔（オプション）。塔を入れるとパージ分岐の入口が ScrubbedGas に替わる ---
+    # --- CO2 除去塔（オプション）。塔を入れると、その下流ユニットの入口が ScrubbedGas に替わる ---
     scrub_streams: list[Stream] = []
     scrub_units: list = []
-    split_feed = Cond2Gas
+    m2_feed, split_feed = Cond1Gas, Cond2Gas
+    scrub_src = Cond1Gas if co2_position == "interstage" else Cond2Gas
     if co2_removal is not None:
         ScrubbedGas = S(18)
         CO2Vent     = Stream(["CO2"], name=NAMES[18], order=19, condition=gas,
                              guess=seed.get(NAMES[18]) if seed else None)
         scrub_streams = [ScrubbedGas, CO2Vent]
-        scrub_units = [Separator(Cond2Gas, [ScrubbedGas, CO2Vent], name="T-101 CO2除去塔")]
-        split_feed = ScrubbedGas
+        tag = "T-102 CO2除去塔(段間)" if co2_position == "interstage" else "T-101 CO2除去塔"
+        scrub_units = [Separator(scrub_src, [ScrubbedGas, CO2Vent], name=tag)]
+        if co2_position == "interstage":
+            m2_feed = ScrubbedGas
+        else:
+            split_feed = ScrubbedGas
 
     m_ma, m_syn, m_deh = catalyst_masses(v_tot)
 
@@ -156,7 +169,7 @@ def build(v_tot: float, seed: dict[str, np.ndarray] | None = None,
                            T=250, P="5MPaG", n_points=2, name="R1 MA bed")
     Cond1 = Separator(R1Out, [Cond1Gas, Cond1Liq], name="Cond1")
     Col3  = Separator(Cond1Liq, [MA_Product, Col3Bottoms], name="Column3")
-    M2    = Mixer([Cond1Gas, RecycleMeOH], R2In, name="M2")
+    M2    = Mixer([m2_feed, RecycleMeOH], R2In, name="M2")
     R2    = KineticReactor(inlet=R2In, outlet=R2Out,
                            masses={"synthesis": m_syn, "dehydration": m_deh},
                            models={"synthesis": synthesis_model, "dehydration": "ZSM5"},
@@ -169,14 +182,17 @@ def build(v_tot: float, seed: dict[str, np.ndarray] | None = None,
     streams = [Steam1, ReactorIn, R1Out, Cond1Gas, Cond1Liq, MA_Product, Col3Bottoms,
                R2In, R2Out, Cond2Gas, Cond2Liq, Col1Top, Sep1Liq, RecycleMeOH, Water,
                Purge, RecycleGas] + scrub_streams
-    problem = Problem(streams=streams,
-                      units=[M1, R1, Cond1, Col3, M2, R2, Cond2] + scrub_units
-                      + [SPg, Col1, Col2],
+    # 塔はフローの順に置く（段間なら Cond1 の後、循環なら Cond2 の後）
+    if co2_position == "interstage":
+        units = [M1, R1, Cond1, Col3] + scrub_units + [M2, R2, Cond2, SPg, Col1, Col2]
+    else:
+        units = [M1, R1, Cond1, Col3, M2, R2, Cond2] + scrub_units + [SPg, Col1, Col2]
+    problem = Problem(streams=streams, units=units,
                       name="Syngas plant (2-stage: carbonylation -> knockout -> hybrid)")
 
     # 除去塔の指定: CO2 のみ η の割合で CO2Vent へ（CO2Vent は 1 成分なので他成分は書かない）
     if co2_removal is not None:
-        problem.constrain_recovery(Cond2Gas, scrub_streams[1], {"CO2": float(co2_removal)},
+        problem.constrain_recovery(scrub_src, scrub_streams[1], {"CO2": float(co2_removal)},
                                    name=f"CO2除去率={co2_removal}")
 
     # --- 分離指定（各分離器の「第2出口」への回収率）---
@@ -216,6 +232,7 @@ RECYCLE_GUESS = 6.5
 def solve_with_sv(max_outer: int = 10, tol: float = 1e-4, verbose: bool = True,
                   feed: dict[str, float] | None = None,
                   co2_removal: float | None = None, purge: float = PURGE,
+                  co2_position: str = "recycle",
                   solve_tol: float = 1e-4, progress_every: int = 0,
                   stop_at_tol: bool = False, solver_tols: float = 1e-12,
                   solver_kwargs: dict | None = None,
@@ -224,7 +241,7 @@ def solve_with_sv(max_outer: int = 10, tol: float = 1e-4, verbose: bool = True,
 
     1 回の評価が 1 回のフローシート求解なので、割線法で回数を切り詰める（1 歩目は固定点
     ステップ、更新幅は 0.2〜5 倍に制限）。
-    feed / co2_removal / purge は build() にそのまま渡す。
+    feed / co2_removal / purge / co2_position は build() にそのまま渡す。
     solve_tol は Problem.solve の残差ノルム判定（plant4 と同じく 1e-4。PFR の積分誤差で
     残差は ~3e-6 で頭打ちになる）。
     戻り値 (problem, streams, v_tot)。
@@ -235,6 +252,7 @@ def solve_with_sv(max_outer: int = 10, tol: float = 1e-4, verbose: bool = True,
         t0 = time.time()
         problem, streams = build(v, state.get("seed"), feed=feed,
                                  co2_removal=co2_removal, purge=purge,
+                                 co2_position=co2_position,
                                  synthesis_model=synthesis_model)
         if it == 1 and verbose:
             print("自由度 (変数, 方程式):", problem.degrees_of_freedom())

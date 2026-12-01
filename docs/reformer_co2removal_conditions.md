@@ -259,7 +259,7 @@ V_SV(n) = n [mol/h] × 22.414e-3 / 5000 [m³]
 | 引数 | 既定 | 備考 |
 |---|---|---|
 | `--reform` | `A` | A〜F |
-| `--cases` | `baseline,a_upstream,b_recycle` | 段間除去（c）は無い |
+| `--cases` | `baseline,a_upstream,b_recycle` | 段間単独（c）は無い。組み合わせ `ab_recycle` / `ac_interstage` は §6 |
 | `--eta` | `0.90` | |
 | `--purge` | `0.05` | |
 | `--synthesis-model` | `VBF` | R2（ハイブリッド床）の合成速度論 |
@@ -319,7 +319,7 @@ Cond2 ┬⑩Cond2Gas ─[T-101]→ ⑱ScrubbedGas → SP-gas ┬⑯Purge
 | ケース | 塔 | plant4 | plant5 |
 |---|---|---|---|
 | `ab_recycle` | T-100（改質器 DryGas → PlantFeed）＋ T-101（凝縮器ガス → パージ分岐） | ○（⑪Cond2Gas） | ○（⑩Cond2Gas） |
-| `ac_interstage` | T-100 ＋ T-102（④Cond1Gas → R2） | ○ | — |
+| `ac_interstage` | T-100 ＋ T-102（段間） | ○（④Cond1Gas → R2） | ○（④Cond1Gas → M2） |
 
 | 項目 | 内容 |
 |---|---|
@@ -327,5 +327,5 @@ Cond2 ┬⑩Cond2Gas ─[T-101]→ ⑱ScrubbedGas → SP-gas ┬⑯Purge
 | ラベル | `p4RE_ab_recycle_up0.99_eta0.9`（前段の η を含む） |
 | 吸収塔の出力 | 前段 `co2removal_<label>_caustic_up.*`、後段 `co2removal_<label>_caustic.*` |
 | 指標 | 「除去 CO2」に加え「除去 CO2 前段」「除去 CO2 ループ」（全ケース共通で出力） |
-| 集計 | `merge_all_cases.py` の No.145〜198（前段 η = 0.99 固定、後段 η = 0.5 / 0.9 / 0.99）。サマリに「前段 η」列 |
+| 集計 | `merge_all_cases.py` の No.145〜216（前段 η = 0.99 固定、後段 η = 0.5 / 0.9 / 0.99）。plant4 145〜180、plant5 ab_recycle 181〜198、plant5 ac_interstage 199〜216。サマリに「前段 η」列 |
 | 一括実行 | `run_all_cases.sh` の `RUNS` 5 番目の欄に前段 η（例 `plant5:E,F:ab_recycle:0.9,0.99:0.99`） |

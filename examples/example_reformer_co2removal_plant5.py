@@ -15,7 +15,8 @@ plant5 の構成と除去位置
     (b) 循環   Cond2Gas とパージ分岐の間         T-101  ← ハイブリッド床の直後
 
 (b) はハイブリッド床（WGS で CO2 が生じる場所）の直後なので、生じた CO2 をすぐ抜ける。
-plant4 の (c) 段間に相当する位置（Cond1Gas → M2）は設けない。
+plant4 の (c) 段間に相当する位置（Cond1Gas → M2、塔 T-102）は、前段との組み合わせ
+ac_interstage でのみ使う（段間単独のケースは設けない）。
 
 触媒は plant4（--sv-mode plant3）と同じ割り付けで、反応器の順序だけが逆:
     カルボニル化床（R1）SV 7,500 /h、ハイブリッド床（R2）SV 15,000 /h、どちらも R1 入口基準。
@@ -36,22 +37,26 @@ MA 床を通る前にパージ分岐を通るので、DME パージ損失は増�
 1 ケースが収束判定を外しても 1 桁緩めて 1 回だけ再試行する（plant4 版と同じ）。
 
 ────────────────────────────────────────────────────────────────────────
-前段 + 循環の同時除去（ab_recycle）
+前段 + 後段の同時除去（ab_recycle / ac_interstage）
 ────────────────────────────────────────────────────────────────────────
 改質ガスに未転化の CO2 が多い条件（E・F は DryGas の CO2 が 26.8 / 19.3 mol%）向けに、
-反応に入る前の T-100 と、ハイブリッド床の後の T-101 を同時に使う:
+反応に入る前の T-100 と、ループ内の塔を同時に使う:
 
-    ab_recycle   T-100（改質器 DryGas → PlantFeed）＋ T-101（Cond2Gas → パージ分岐）
+    ab_recycle     T-100（改質器 DryGas → PlantFeed）＋ T-101（Cond2Gas → パージ分岐）
+    ac_interstage  T-100（改質器 DryGas → PlantFeed）＋ T-102（Cond1Gas → M2）
 
-前段 T-100 の除去率は --eta-up（既定 0.99）、後段 T-101 は --eta。--eta-up は
-ab_recycle にしか効かない（a_upstream 単独の除去率は従来どおり --eta）。
+ab_recycle はハイブリッド床の後（WGS で生じた CO2 を生成直後に）、ac_interstage は
+MA 床とハイブリッド床の間（ハイブリッド床に入る前に）ループの CO2 を抜く。
+
+前段 T-100 の除去率は --eta-up（既定 0.99）、後段は --eta。--eta-up は組み合わせ
+ケースにしか効かない（a_upstream 単独の除去率は従来どおり --eta）。
 ラベルは前段の η も含む: p5RE_ab_recycle_up0.99_eta0.9。吸収塔の出力は前段が
 co2removal_<label>_caustic_up.*、後段が co2removal_<label>_caustic.*。
 
-    # E・F で前段 0.99 + 循環 0.9・0.99
+    # E・F で前段 0.99 + 後段（循環 / 段間）0.9・0.99
     for R in E F; do
       PYTHONPATH=.:../reaction_rate/src python3 -u examples/example_reformer_co2removal_plant5.py \
-        --reform $R --cases ab_recycle --eta-up 0.99 --eta 0.9,0.99 \
+        --reform $R --cases ab_recycle,ac_interstage --eta-up 0.99 --eta 0.9,0.99 \
         --outdir examples/output/reformer_sv3 --stop-at-tol
     done
 
@@ -78,21 +83,23 @@ S_FEED = "1. Steam1"
 S_REACTOR_IN = "2. ReactorIn"
 S_R1_OUT = "3. R1Out"
 S_R2_IN = "8. R2In"
+S_COND1_GAS = "4. Cond1Gas"          # 段間（M2 の手前）= ac_interstage の後段塔入口
 S_COND2_GAS = "10. Cond2Gas"         # 循環側（パージ分岐の手前）= (b) の塔入口
 S_PURGE = "16. Purge"
 S_MA = "6. MethylAcetate"
 S_VENT = "19. CO2Vent"
 
-#: ケース定義: tag → (改質器側の除去率を使うか, plant5 に塔を入れるか, 塔の名前, 説明)
+#: ケース定義: tag → (改質器側の除去率を使うか, plant5 内の塔の位置 or None, 塔の名前, 説明)
 CASES = {
-    "baseline":   (False, False, None,    "除去なし"),
-    "a_upstream": (True,  False, "T-100", "(a) 前段: 改質器の下流"),
-    "b_recycle":  (False, True,  "T-101", "(b) 循環: Cond2Gas → パージ分岐"),
-    # 前段 + 循環の同時除去。前段 T-100 の除去率は --eta-up、後段 T-101 は --eta
-    "ab_recycle": (True,  True,  "T-101", "(a)+(b) 前段 + 循環"),
+    "baseline":      (False, None,         None,    "除去なし"),
+    "a_upstream":    (True,  None,         "T-100", "(a) 前段: 改質器の下流"),
+    "b_recycle":     (False, "recycle",    "T-101", "(b) 循環: Cond2Gas → パージ分岐"),
+    # 前段 + 後段の同時除去。前段 T-100 の除去率は --eta-up、後段は --eta
+    "ab_recycle":    (True,  "recycle",    "T-101", "(a)+(b) 前段 + 循環"),
+    "ac_interstage": (True,  "interstage", "T-102", "(a)+(c) 前段 + 段間: Cond1Gas → M2"),
 }
 #: 前段と後段の塔を同時に使うケース
-COMBO = ("ab_recycle",)
+COMBO = ("ab_recycle", "ac_interstage")
 #: 組み合わせケースの前段 T-100 の除去率（--eta-up の既定。E・F の条件表の値）
 ETA_UP_DEFAULT = 0.99
 
@@ -114,9 +121,9 @@ def run_case(tag: str, eta: float, purge: float, reform: str, label: str,
              eta_up: float = ETA_UP_DEFAULT) -> dict:
     """1 ケース解いて、改質側 + plant5 側の指標を返す。
 
-    eta_up は組み合わせケース（ab_recycle）の前段 T-100 の除去率。
+    eta_up は組み合わせケース（ab_recycle / ac_interstage）の前段 T-100 の除去率。
     """
-    use_upstream, use_loop, tower, title = CASES[tag]
+    use_upstream, position, tower, title = CASES[tag]
     combo = tag in COMBO
     up = f"前段 η={eta_up:.0%}, 後段 " if combo else ""
     print(f"\n{'=' * 78}\n=== {label}  {title}（{up}η={eta:.0%}, パージ率={purge:.0%}, "
@@ -148,7 +155,8 @@ def run_case(tag: str, eta: float, purge: float, reform: str, label: str,
     # --- 後工程（plant5）。(b) を含むときだけ plant5 の中に T-101 を置く ---
     feed = rf.plant_feed(PlantFeed)
     problem, streams, v_tot = p5.solve_with_sv(
-        feed=feed, co2_removal=eta if use_loop else None, purge=purge,
+        feed=feed, co2_removal=eta if position else None, purge=purge,
+        co2_position=position or "recycle",
         solve_tol=solve_tol, progress_every=progress_every,
         stop_at_tol=stop_at_tol, solver_tols=solver_tols,
         solver_kwargs={"x_scale": x_scale}, synthesis_model=synthesis_model)
@@ -164,8 +172,8 @@ def run_case(tag: str, eta: float, purge: float, reform: str, label: str,
     export_mermaid(problem, os.path.join(OUT, f"co2removal_{label}_plant5.html"),
                    title=f"plant5 + CO2 removal ({label})", style="diamond")
 
-    if use_loop:
-        src = by[S_COND2_GAS]
+    if position:
+        src = by[S_COND1_GAS] if position == "interstage" else by[S_COND2_GAS]
         cr.report_caustic(label, {f: src.flow_of(f) for f in src.formulas}, eta, name=tower)
 
     v_ma, v_hyb = p5.catalyst_volumes(v_tot)
@@ -225,10 +233,10 @@ def write_metrics(label: str, tag: str, eta: float, metrics: dict, *,
 
 def main():
     global OUT                      # --outdir で差し替えるため
-    ap = argparse.ArgumentParser(description="CO2 除去位置 (a)/(b) の比較 — 後工程 plant5")
+    ap = argparse.ArgumentParser(description="CO2 除去位置 (a)/(b)/(a)+(b)/(a)+(c) の比較 — 後工程 plant5")
     ap.add_argument("--eta", default="0.90",
                     help="CO2 除去率。カンマ区切りで複数指定すると η スイープ。"
-                         "組み合わせケース（ab_recycle）では後段 T-101 の除去率")
+                         "組み合わせケース（ab_recycle / ac_interstage）では後段の除去率")
     ap.add_argument("--eta-up", type=float, default=ETA_UP_DEFAULT,
                     help=f"組み合わせケースの前段 T-100 の除去率（既定 {ETA_UP_DEFAULT:g}）。"
                          "a_upstream 単独には効かない（そちらは --eta）")

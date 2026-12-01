@@ -38,7 +38,8 @@
 #                              plant5 では「ハイブリッド床（R2）の後の Cond2 ガス」
 #               c_interstage (c) 段間: plant4 の Cond1 ガス → R2（「中間」）
 #               ab_recycle   (a)+(b) 前段 T-100 と循環 T-101 を同時に（plant4 / plant5）
-#               ac_interstage (a)+(c) 前段 T-100 と段間 T-102 を同時に（plant4 のみ）
+#               ac_interstage (a)+(c) 前段 T-100 と段間 T-102 を同時に（plant4 / plant5）
+#                              段間は plant4 が Cond1 ガス → R2、plant5 が Cond1 ガス → M2
 #   η         CO2 除去率（組み合わせケースでは後段の塔の除去率）
 #   前段η     省略可。組み合わせケースの前段 T-100 の除去率（--eta-up、既定 0.99）。
 #             a_upstream 単独の除去率は η 欄のほう。plant3 には指定できない
@@ -88,19 +89,19 @@
 #     plant3 E,F の結果（co2removal_R{E,F}_*）が examples/output/reformer/ に出るので、
 #     集計前に OUT へコピーしてから merge_all_cases.py --outdir "$OUT" を回し直すこと。
 #
-# 例 4: 前段 + 後段の同時除去を E・F で（前段 0.99 固定、後段 0.9 と 0.99。計 12 ケース）
+# 例 4: 前段 + 後段の同時除去を E・F で（前段 0.99 固定、後段 0.9 と 0.99。計 16 ケース）
 #     SV_MODE=plant3 OUT=examples/output/reformer_sv3 JOBS=3 \
 #     RUNS="plant4:E,F:ab_recycle,ac_interstage:0.9,0.99:0.99 \
-#           plant5:E,F:ab_recycle:0.9,0.99:0.99" \
+#           plant5:E,F:ab_recycle,ac_interstage:0.9,0.99:0.99" \
 #       bash examples/run_all_cases.sh
 #
 #     → p4RE_ab_recycle_up0.99_eta0.9 のように前段の η がラベルに入る。
 #
-# 例 5: 組み合わせケース No.145〜198 をすべて（plant4 36 + plant5 18 = 54 ケース、実行 12 回）。
+# 例 5: 組み合わせケース No.145〜216 をすべて（plant4 36 + plant5 36 = 72 ケース、実行 12 回）。
 #       集計の索引は前段 η = 0.99 固定なので、前段η 欄は 0.99（省略しても既定 0.99）。
 #     SV_MODE=plant3 OUT=examples/output/reformer_sv3 JOBS=3 \
 #     RUNS="plant4:A,B,C,D,E,F:ab_recycle,ac_interstage:0.5,0.9,0.99:0.99 \
-#           plant5:A,B,C,D,E,F:ab_recycle:0.5,0.9,0.99:0.99" \
+#           plant5:A,B,C,D,E,F:ab_recycle,ac_interstage:0.5,0.9,0.99:0.99" \
 #       bash examples/run_all_cases.sh
 #
 # 集計（merge_all_cases.py）は OUT にある結果をすべて拾う。今回回していないケースも
