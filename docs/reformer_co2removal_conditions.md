@@ -259,7 +259,7 @@ V_SV(n) = n [mol/h] × 22.414e-3 / 5000 [m³]
 | 引数 | 既定 | 備考 |
 |---|---|---|
 | `--reform` | `A` | A〜F |
-| `--cases` | `baseline,a_upstream,b_recycle` | 段間単独（c）は無い。組み合わせ `ab_recycle` / `ac_interstage` は §6 |
+| `--cases` | `baseline,a_upstream,b_recycle` | ほかに `c_interstage`（段間単独）と組み合わせ `ab_recycle` / `ac_interstage`（§6）を指定できる |
 | `--eta` | `0.90` | |
 | `--purge` | `0.05` | |
 | `--synthesis-model` | `VBF` | R2（ハイブリッド床）の合成速度論 |
@@ -267,7 +267,8 @@ V_SV(n) = n [mol/h] × 22.414e-3 / 5000 [m³]
 | `--sv-mode` | （なし） | 割り付けは固定（下記） |
 
 ケース: `baseline`（除去なし）/ `a_upstream`（T-100、改質器 DryGas → PlantFeed）/
-`b_recycle`（T-101、⑩Cond2Gas → SP-gas の手前）。
+`b_recycle`（T-101、⑩Cond2Gas → SP-gas の手前）/ `c_interstage`（T-102、④Cond1Gas → M2。
+集計では No.217〜234）。
 
 ### 5.2 構成と分離の拘束
 

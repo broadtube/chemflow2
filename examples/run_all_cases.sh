@@ -31,12 +31,13 @@
 #
 #   反応管    plant3 / plant4 / plant5
 #   改質条件  A〜F（E・F は 875℃・1.47 MPaG の供給全固定。example_reformer.CASES）
-#   除去位置  baseline / a_upstream / b_recycle / c_interstage（c は plant4 のみ）
+#   除去位置  baseline / a_upstream / b_recycle / c_interstage（c は plant4 / plant5）
 #               baseline     除去なし（η に依らないので η を何個書いても 1 ケース）
 #               a_upstream   (a) 前段: 改質器の下流
 #               b_recycle    (b) 循環: 凝縮器ガス → パージ分岐の手前
 #                              plant5 では「ハイブリッド床（R2）の後の Cond2 ガス」
-#               c_interstage (c) 段間: plant4 の Cond1 ガス → R2（「中間」）
+#               c_interstage (c) 段間（「中間」）: plant4 は Cond1 ガス → R2、
+#                              plant5 は Cond1 ガス → M2（MA 床とハイブリッド床の間）
 #               ab_recycle   (a)+(b) 前段 T-100 と循環 T-101 を同時に（plant4 / plant5）
 #               ac_interstage (a)+(c) 前段 T-100 と段間 T-102 を同時に（plant4 / plant5）
 #                              段間は plant4 が Cond1 ガス → R2、plant5 が Cond1 ガス → M2
@@ -52,7 +53,8 @@
 #
 # 例 1: plant4 × D の中間（段間）η=0.99、plant4 × E,F の baseline と中間 η=0.99、
 #       plant5 × D の除去 η=0.99、plant5 × E,F の baseline と除去 η=0.99（計 10 ケース）。
-#       plant5 に「中間」（段間）は無いので、plant5 側は b_recycle（Cond2 ガスでの除去）。
+#       （この例を書いた時点では plant5 に段間が無かったので plant5 側は b_recycle。
+#         plant5 の段間 c_interstage を回すなら plant5:D:c_interstage:0.99 のように書く）
 #       plant4 と plant5 の触媒量を同じ規則にするため SV_MODE=plant3、出力は新規約の場所へ:
 #
 #     SV_MODE=plant3 OUT=examples/output/reformer_sv3 JOBS=3 \
@@ -96,6 +98,11 @@
 #       bash examples/run_all_cases.sh
 #
 #     → p4RE_ab_recycle_up0.99_eta0.9 のように前段の η がラベルに入る。
+#
+# 例 6: plant5 の段間単独 c_interstage を全改質条件で（No.217〜234、18 ケース、実行 6 回）
+#     OUT=examples/output/reformer_sv3 JOBS=3 \
+#     RUNS="plant5:A,B,C,D,E,F:c_interstage:0.5,0.9,0.99" \
+#       bash examples/run_all_cases.sh
 #
 # 例 5: 組み合わせケース No.145〜216 をすべて（plant4 36 + plant5 36 = 72 ケース、実行 12 回）。
 #       集計の索引は前段 η = 0.99 固定なので、前段η 欄は 0.99（省略しても既定 0.99）。

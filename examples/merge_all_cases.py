@@ -58,6 +58,14 @@ plant5 の ac_interstage は後から足したので、ab_recycle（181〜198）
 （ab_recycle の番号を変えないため）。plant5 の段間は Cond1Gas → M2（MA 床と
 ハイブリッド床の間）、plant4 の段間は Cond1Gas → R2。
 
+plant5 の段間単独（c_interstage）も後から足したので、さらに末尾に置く:
+
+    plant5  A〜F × c_interstage × 3                   No.217〜234（改質条件ごとに 3 刻み）
+            A: 217〜219  B: 220〜222  C: 223〜225  D: 226〜228  E: 229〜231  F: 232〜234
+
+（plant5 の 103〜144 は baseline / a_upstream / b_recycle の 7 刻みのまま。c_interstage を
+そこへ割り込ませると 103 以降の番号が全部ずれるため。）
+
 ラベルは p4RE_ab_recycle_up0.99_eta0.9 のように前段の η を含む。サマリの「吸収率 η」は
 後段の η、「前段 η」は前段 T-100 の η（a_upstream 単独はその η、組み合わせは 0.99）。**追加ケースは結果（JSON か結合 xlsx）があるものだけを出力する**。
 一部だけ回したときに、回していない 76 ケースが空行で並ぶのを避けるため。
@@ -217,6 +225,7 @@ INDEX_PLAN = [
     ("plant4", "ABCDEF", ["ab_recycle", "ac_interstage"], "p4R", False),
     ("plant5", "ABCDEF", ["ab_recycle"], "p5R", False),
     ("plant5", "ABCDEF", ["ac_interstage"], "p5R", False),   # 後から追加（番号は末尾）
+    ("plant5", "ABCDEF", ["c_interstage"], "p5R", False),    # 後から追加（番号は末尾）
 ]
 #: 前段 + 後段の同時除去ケースと、その前段 T-100 の除去率（索引では固定）
 COMBO = ("ab_recycle", "ac_interstage")
@@ -350,7 +359,7 @@ DERIVED = [
 # ケース索引
 # ────────────────────────────────────────────────────────────────
 def build_index() -> list[dict]:
-    """No.1〜216 の索引。label は出力 xlsx のファイル名接頭辞と一致する。
+    """No.1〜234 の索引。label は出力 xlsx のファイル名接頭辞と一致する。
 
     "core" は既存の No.1〜68 か否か。追加ケース（core=False）は結果のあるものだけ出力する。
     """

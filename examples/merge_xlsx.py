@@ -79,7 +79,7 @@ def block_plan(label: str) -> list[tuple[str, int, str]]:
         baseline      改質器(100) → プラント(300)
         a_upstream    改質器(100) → T-100 吸収塔(200) → プラント(300)
         b_recycle     改質器(100) → プラント(300) → T-101 吸収塔(400)
-        c_interstage  改質器(100) → プラント(300) → T-102 吸収塔(400)   ← plant4 のみ
+        c_interstage  改質器(100) → プラント(300) → T-102 吸収塔(400)   ← plant4 / plant5
         ab_recycle    改質器(100) → T-100(200) → プラント(300) → T-101(400)
         ac_interstage 改質器(100) → T-100(200) → プラント(300) → T-102(400)
 
@@ -114,18 +114,19 @@ def block_plan(label: str) -> list[tuple[str, int, str]]:
     if "_ab_recycle" in label:       # 前段 + 循環（組み合わせを先に判定する）
         return [reformer, ("caustic_up", 200, f"苛性ソーダ吸収塔 T-100（{up_pos}）"),
                 plant, ("caustic", 400, f"苛性ソーダ吸収塔 T-101（{loop_pos}）")]
-    if "_ac_interstage" in label:    # 前段 + 段間（plant4: Cond1Gas → R2 / plant5: → M2）
-        mid_pos = {"plant4": "plant4 の④Cond1Gas → R2 の間",
-                   "plant5": "plant5 の④Cond1Gas → M2 の間"}[kind]
+    # 段間は plant4 が Cond1Gas → R2、plant5 が Cond1Gas → M2（plant3 には無い）
+    mid_pos = {"plant3": None,
+               "plant4": "plant4 の④Cond1Gas → R2 の間",
+               "plant5": "plant5 の④Cond1Gas → M2 の間"}[kind]
+    if "_ac_interstage" in label:    # 前段 + 段間
         return [reformer, ("caustic_up", 200, f"苛性ソーダ吸収塔 T-100（{up_pos}）"),
                 plant, ("caustic", 400, f"苛性ソーダ吸収塔 T-102（{mid_pos}）")]
     if "a_upstream" in label:
         return [reformer, ("caustic", 200, f"苛性ソーダ吸収塔 T-100（{up_pos}）"), plant]
     if "b_recycle" in label:
         return [reformer, plant, ("caustic", 400, f"苛性ソーダ吸収塔 T-101（{loop_pos}）")]
-    if "c_interstage" in label:      # plant4 のみ: 段間（Cond1Gas → R2）
-        return [reformer, plant,
-                ("caustic", 400, "苛性ソーダ吸収塔 T-102（plant4 の④Cond1Gas → R2 の間）")]
+    if "c_interstage" in label:      # 段間（plant4 / plant5）
+        return [reformer, plant, ("caustic", 400, f"苛性ソーダ吸収塔 T-102（{mid_pos}）")]
     return [reformer, plant]            # baseline は吸収塔なし
 
 

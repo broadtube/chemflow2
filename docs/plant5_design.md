@@ -153,8 +153,9 @@ plant4 と同じ。未知ストリームの初期推定は外側 1 回目が全�
 | `a_upstream` | T-100 | 改質器 DryGas → PlantFeed（plant5 の外） |
 | `b_recycle` | T-101 | ⑩Cond2Gas → SP-gas の手前 |
 
-段間除去（④Cond1Gas → M2）は単独では入れない。前段 T-100 との組み合わせ
-`ac_interstage`（2026-12-01 追加）でのみ使う（[reformer_co2removal_conditions.md](reformer_co2removal_conditions.md) §6）。
+段間除去（④Cond1Gas → M2）は当初入れなかったが、前段 T-100 との組み合わせ
+`ac_interstage`（2026-12-01）と段間単独 `c_interstage`（2026-12-02）を追加した
+（[reformer_co2removal_conditions.md](reformer_co2removal_conditions.md) §5・§6）。
 
 出力（ラベル `p5R<改質>_<ケース>[_eta<η>]`）:
 `co2removal_<label>_{reformer,plant5,caustic}.{xlsx,html}`、`co2removal_<label>_metrics.json`。

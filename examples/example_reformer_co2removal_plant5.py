@@ -13,10 +13,17 @@ plant5 の構成と除去位置
 
     (a) 前段   改質器の下流・plant5 へ渡す手前   T-100  ← plant3/plant4 版と同じ
     (b) 循環   Cond2Gas とパージ分岐の間         T-101  ← ハイブリッド床の直後
+    (c) 段間   Cond1Gas と M2 の間               T-102  ← MA 床とハイブリッド床の間
 
 (b) はハイブリッド床（WGS で CO2 が生じる場所）の直後なので、生じた CO2 をすぐ抜ける。
-plant4 の (c) 段間に相当する位置（Cond1Gas → M2、塔 T-102）は、前段との組み合わせ
-ac_interstage でのみ使う（段間単独のケースは設けない）。
+(c) はハイブリッド床に入る前に抜く（生じた CO2 は一度 MA 床を通ってから抜ける）。
+plant4 の (c) は Cond1Gas → R2（カルボニル化床の手前）で、反応器の順序が逆なので
+同じ「段間」でも抜く前後の床が入れ替わる。
+
+    # (c) 段間単独を E で η 0.9・0.99
+    PYTHONPATH=.:../reaction_rate/src python3 -u examples/example_reformer_co2removal_plant5.py \
+        --reform E --cases c_interstage --eta 0.9,0.99 \
+        --outdir examples/output/reformer_sv3 --stop-at-tol
 
 触媒は plant4（--sv-mode plant3）と同じ割り付けで、反応器の順序だけが逆:
     カルボニル化床（R1）SV 7,500 /h、ハイブリッド床（R2）SV 15,000 /h、どちらも R1 入口基準。
@@ -94,6 +101,7 @@ CASES = {
     "baseline":      (False, None,         None,    "除去なし"),
     "a_upstream":    (True,  None,         "T-100", "(a) 前段: 改質器の下流"),
     "b_recycle":     (False, "recycle",    "T-101", "(b) 循環: Cond2Gas → パージ分岐"),
+    "c_interstage":  (False, "interstage", "T-102", "(c) 段間: Cond1Gas → M2"),
     # 前段 + 後段の同時除去。前段 T-100 の除去率は --eta-up、後段は --eta
     "ab_recycle":    (True,  "recycle",    "T-101", "(a)+(b) 前段 + 循環"),
     "ac_interstage": (True,  "interstage", "T-102", "(a)+(c) 前段 + 段間: Cond1Gas → M2"),
@@ -233,7 +241,7 @@ def write_metrics(label: str, tag: str, eta: float, metrics: dict, *,
 
 def main():
     global OUT                      # --outdir で差し替えるため
-    ap = argparse.ArgumentParser(description="CO2 除去位置 (a)/(b)/(a)+(b)/(a)+(c) の比較 — 後工程 plant5")
+    ap = argparse.ArgumentParser(description="CO2 除去位置 (a)/(b)/(c)/(a)+(b)/(a)+(c) の比較 — 後工程 plant5")
     ap.add_argument("--eta", default="0.90",
                     help="CO2 除去率。カンマ区切りで複数指定すると η スイープ。"
                          "組み合わせケース（ab_recycle / ac_interstage）では後段の除去率")
