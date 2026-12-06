@@ -158,6 +158,7 @@
     <a href="#source">出典の選択</a>
     <a href="#tdep">温度依存</a>
     <a href="#impl">実装</a>
+    <a href="#tube">管内</a>
   </div>
 </nav>
 
@@ -1223,6 +1224,128 @@ problem.constrain_carbon_activity(ReactOut, 1.0, T=900, P="1.04MPaG")   # 制約
     <p>H₂/CO = 1.3837 と CH₄ 転化率 88.62% を維持する条件下では、<b>現行圧力では炭素活量の制約は効いていない</b>（a<sub>C</sub> ≤ 0.50）。制約が下限を決めるようになるのは圧力を 0.1 MPaG 程度まで下げたときで、そこでは転化率制約のほうが自動的に満たされる側に回る。</p>
   </section>
 
+  <!-- ============ 管内 ============ -->
+  <section id="tube">
+    <div class="sec-head">
+      <h2>10 &nbsp;改質管の中の炭素活量 — 窓の判定と Ni / Ru 比較</h2>
+      <span class="tag">2026-12-06</span>
+    </div>
+    <p class="cite">生成: <code>examples/example_reformer_tube_carbon_activity.py</code>（PFR・窓の判定・<code>--compare</code>）·
+      テスト <code>tests/test_tube_carbon_window.py</code></p>
+
+    <p>§8 までは出口（平衡）と入口（未反応）の 2 点を見ていた。ここでは管を PFR として解き
+      （Ni: Xu &amp; Froment 1989、Ru: Wei &amp; Iglesia 2004）、<b>入口から出口までの全域で 3 経路の a<sub>C</sub> &lt; 1 を保てるか</b>を調べた。
+      想定したのは「入口をメタン分解の a<sub>C</sub> が 1 を超えない程度の低温にし、管内の温度を単調に上げていけば全域で 1 未満にできる」という運転。</p>
+
+    <p class="subhead">10.1 &nbsp;速度式によらない下限 — 窓の判定</p>
+    <p>気相は供給の元素組成を保ったまま 2 自由度（改質とシフトの進行度）で動く。シフト（逆シフトを含む）は Ni でも Ru でも速いので、
+      CO はすぐシフト平衡に寄る。シフト平衡では B = R になる。改質が進むと M は下がり R は上がり、両者が交わるのが改質平衡の点なので、</p>
+    <div class="note acc">
+      <p class="h">下限の定理</p>
+      <p>シフト平衡の気相では、<b>3 経路の最大値の最小値 = その温度の平衡 a<sub>C</sub>（Eq）</b>。
+        したがって入口 T<sub>in</sub> で全経路 &lt; 1 を保つ必要条件は「未反応ガスの M(T<sub>in</sub>) &lt; 1」かつ「T<sub>in</sub>〜T<sub>out</sub> の全域で Eq &lt; 1」。
+        これは<b>速度式・触媒・管長・管径・温度分布の形のどれにもよらない</b>（数値走査とテストで確認）。</p>
+    </div>
+
+    <figure>
+      <img src="tube_carbon_window_caseA.png" alt="改質 A の窓の図">
+      <figcaption>改質 A（1.41 MPaG）。紫 = 局所温度の平衡 a<sub>C</sub>（＝ 3 経路最大の下限）、緑破線 = 未反応供給ガスの M。
+        435 ℃ を超えると供給ガスのままでは M &gt; 1、730 ℃ までは平衡させても &gt; 1 なので、<b>どんな単調昇温でも全経路 &lt; 1 では通せない</b>。
+        灰色の線は §5.1 の Fig. 4 読み取りの閾値（Ni-a 1.5、Ru 6.4）。</figcaption>
+    </figure>
+
+    <div class="tbl-scroll">
+      <table>
+        <caption>窓の判定（黒鉛基準、5 ℃ 刻み）</caption>
+        <thead><tr><th>供給</th><th>S/C</th><th>CO₂/CH₄</th><th>Eq &gt; 1 の温度域</th><th>未反応ガスで M &lt; 1 の上限</th><th>必要条件を満たす入口</th></tr></thead>
+        <tbody>
+          <tr><td>A（835 ℃・1.41 MPaG）</td><td>1.41</td><td>2.24</td><td class="diff">300–730 ℃</td><td>435 ℃</td><td class="diff">なし</td></tr>
+          <tr><td>E（875 ℃・1.47 MPaG）</td><td>0.91</td><td>2.89</td><td class="diff">300–765 ℃</td><td>455 ℃</td><td class="diff">なし</td></tr>
+          <tr><td>F（875 ℃・1.47 MPaG）</td><td>1.21</td><td>1.91</td><td class="diff">300–750 ℃</td><td>465 ℃</td><td class="diff">なし</td></tr>
+          <tr><td>A + H₂O 60 NL/h</td><td>4.00</td><td>2.24</td><td>300–335 ℃</td><td>415 ℃</td><td class="match">340–415 ℃</td></tr>
+          <tr><td>A + H₂O 80 NL/h</td><td>4.86</td><td>2.24</td><td>なし</td><td>410 ℃</td><td class="match">≤ 410 ℃</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>ウィスカー基準（ΔG<sub>dev</sub> = 2.6 kJ/mol）でも A は 670 ℃、F は 690 ℃ まで Eq &gt; 1。圧力を 0.3 MPa abs に下げても窓は 660 ℃ までしか縮まない。
+      H₂ を足す案は窓を縮めるが、入口でメタン化と逆シフトが走って a<sub>C</sub> が 5〜38 に跳ねるので使えない。
+      <b>原因は供給組成（CO₂ が多く水蒸気が少ない）</b>で、中低温では逆シフトでできた CO が Boudouard 側に落ちる。</p>
+
+    <p class="subhead">10.2 &nbsp;PFR — 水蒸気を足すと Ni・Ru とも成立、A/E は Ru でも不成立</p>
+    <figure>
+      <img src="tube_carbon_compare_caseA.png" alt="改質 A の Ni と Ru の比較">
+      <figcaption>改質 A、300 → 835 ℃ 線形、L = 0.5 m、D = 12.7 mm、η = 0.1。Ru は原著の触媒（3.2 wt%・分散度 44.2 %）。
+        Ru は入口 1 cm より先で Eq（下限）に貼り付く。Ni は入口側で CO の行き過ぎ（反応 I がシフトより先行）とメタン化の遅れで Eq の 10 倍近くまで上に出る。</figcaption>
+    </figure>
+    <div class="tbl-scroll">
+      <table>
+        <caption>管内の 3 経路最大 a<sub>C</sub>（括弧内は入口 1 cm 以降の最大）</caption>
+        <thead><tr><th>条件</th><th>Ni（Xu–Froment）</th><th>Ru（Wei–Iglesia）</th><th>出口 CH₄ 転化率 Ni / Ru（平衡）</th></tr></thead>
+        <tbody>
+          <tr><td>A, 300 → 835 ℃, L 0.5 m</td><td class="diff">23.3（23.3）</td><td class="diff">143（3.1）</td><td>87.6 / 87.9 %（87.9 %）</td></tr>
+          <tr><td>A, 550 → 835 ℃</td><td class="diff">7.3（2.0）</td><td class="diff">13.9（1.96）</td><td>87.8 / 87.9 %</td></tr>
+          <tr><td>E, 400 → 875 ℃</td><td class="diff">16.5（15.3）</td><td class="diff">34.7（4.1）</td><td>94.7 / 94.8 %（94.8 %）</td></tr>
+          <tr><td>A + H₂O 80, 400 → 835 ℃, (z/L)², L 1 m</td><td class="match">0.80（0.78）</td><td class="match">0.82（0.74）</td><td>96.0 / 96.3 %（96.3 %）</td></tr>
+          <tr><td>F + H₂O 80, 420 → 875 ℃, (z/L)², L 1 m</td><td class="match">0.76</td><td>—</td><td>97.3 %（97.5 %）</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note">
+      <p class="h">数字の読み方</p>
+      <p>Ru の入口数 µm の鋭いピーク（143 など）は「供給ガス + シフト平衡」の状態で、逆シフトの CO が改質（低温ではメタン化）より先にできるため。
+        WGS の速さを 1e2〜1e4 倍に振っても値はほぼ変わらないが、原著が WGS 平衡を確かめたのは 550–750 ℃ なので、<b>それより低い入口では仮定からの外挿</b>。
+        水蒸気を足した成立例でも入口温度の幅は狭い（A + 80 で 380 ℃ にすると入口直後の CO の行き過ぎで 1 を超え、420 ℃ 超では未反応ガスの M が 1 を超える）。
+        Ru の担持率・分散度を千代田型（数百 ppm・低表面積）に下げると改質が平衡に追いつかず、入口 1 cm 以降の最大は 19 まで上がる（分散度は公表値が無いので仮定）。</p>
+    </div>
+
+    <p class="subhead">10.3 &nbsp;千代田の条件にも同じ計算を当てる — 管内では 1 を超えている</p>
+    <div class="tbl-scroll">
+      <table>
+        <caption>千代田の特許・論文の条件（入口 500 ℃ 以降の平衡 a<sub>C</sub>、黒鉛基準）</caption>
+        <thead><tr><th>条件</th><th>出口</th><th>500 ℃</th><th>600 ℃</th><th>700 ℃</th><th>出口 a<sub>C</sub></th><th>出口 H₂/CO（平衡）</th></tr></thead>
+        <tbody>
+          <tr><td>WO2012140994 実施例 2（S/C 0.85, CO₂/C 0.82）</td><td>850 ℃, 2.0 MPaG</td><td class="diff">2.37</td><td class="diff">2.12</td><td class="diff">1.71</td><td>0.93</td><td>1.43</td></tr>
+          <tr><td>WO2012140994 実施例 4（CO₂/C 2.4, 水蒸気なし）</td><td>850 ℃, 1.3 MPaG</td><td class="diff">29.6</td><td class="diff">9.9</td><td class="diff">3.9</td><td>0.92</td><td>0.53</td></tr>
+          <tr><td>AIChE 2008 パイロット通常運転（S/C 1.15, CO₂/C 0.4）</td><td>900 ℃, 1.9 MPaG</td><td class="diff">1.28</td><td class="diff">1.23</td><td class="diff">1.12</td><td>0.59</td><td>2.19</td></tr>
+          <tr><td>改質 A</td><td>835 ℃, 1.41 MPaG</td><td class="diff">2.14</td><td class="diff">1.77</td><td class="diff">1.21</td><td>0.45</td><td>1.07</td></tr>
+          <tr><td>改質 E</td><td>875 ℃, 1.47 MPaG</td><td class="diff">3.50</td><td class="diff">2.69</td><td class="diff">1.64</td><td>0.34</td><td>0.75</td></tr>
+          <tr><td>改質 F</td><td>875 ℃, 1.47 MPaG</td><td class="diff">2.26</td><td class="diff">1.90</td><td class="diff">1.34</td><td>0.39</td><td>1.10</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>千代田の Ac ≤ 1（推奨 0.36〜1.0、実施例はすべて 0.90）は<b>出口ガスだけの判定</b>で、特許・論文のどこにも管内の Ac は書かれていない。
+      同じ計算を管内に当てると、実施例もパイロットも 500〜700 ℃ で 1 を超える。供給は H₂ を含まないので、入口の M は厳密には ∞。
+      それでもパイロットは約 7000 h 運転して抜出し触媒の炭素は &lt; 0.1 wt%（AIChE 2008）。<b>本検討の A/E/F は管内の最大 2〜3.5 で、千代田が実際に運転している領域と同じ桁</b>にある。
+      （WO 表 5 の実施例 2 は H₂/CO = 2.0 と書かれているが、出口平衡の計算では 1.43。表の H₂/CO の定義（下流で調整した後か）は未確認。）</p>
+
+    <p class="subhead">10.4 &nbsp;では低 H₂/CO のドライ寄り改質はなぜ実用されているのか</p>
+    <div class="note acc">
+      <p class="h">理解の仕方 — 「どこで、何と比べるか」が出口と管内で違う</p>
+      <p><b>① 出口は熱力学で守る。</b> 出口は最も高温で、炭素生成の速度も速く、気相もほぼ平衡にある。ここは a<sub>C</sub> ≤ 1（黒鉛基準）で切るのが正しく、
+        CO₂ を多めに入れて 850〜900 ℃ にすれば H₂/CO 0.5〜1.1 でも満たせる（上表の出口列）。<b>「ドライ寄りは熱力学的に不可能」ではない。</b></p>
+      <p><b>② 管内の中低温域は触媒の速度論で守る。</b> 500〜750 ℃ の平衡気相は炭素を作りたがる（10.1 の定理により、どの触媒でも気相組成でこれは避けられない）。
+        ここで a<sub>C</sub> を比べる相手は 1 ではなく、<b>その触媒上で析出が実際に始まる閾値</b>か、炭素の生成速度とガス化速度の釣り合い。</p>
+      <p><b>③ 閾値は触媒で桁が変わる。</b> §5.1 の Fig. 4 読み取りで Ni-a ≈ 1.5、Ni-b ≈ 2.7、Ru ≈ 6.4（±30 %）。
+        Ni の管内最大 15〜23 はどの Ni 閾値も大きく超えるので、<b>Ni でドライ寄りが難しいのは正しい</b>。
+        Ru の管内最大 2〜4（入口 1 cm 以降）や千代田の実施例 2・パイロットの 1.3〜2.4 は Ru の閾値の下に収まる。</p>
+      <p><b>④ Ru が効く理由は速度式ではなく炭素側にある。</b> 改質速度式（Xu–Froment、Wei–Iglesia）にも a<sub>C</sub> にも炭素生成の項は無い。
+        違いは (i) 炭素が Ru にほとんど溶けないのでウィスカー（溶解→拡散→析出）が成立しない、(ii) 析出してもガス化が速い、という炭素の生成・ガス化の速度論にある。
+        千代田の触媒は Ru/Rh を数百 ppm、低表面積・強塩基性の MgO に載せたもので（JP2004-210626A、WO2012140994A1）、塩基性担体は CO₂ の活性化を通じてガス化を助けるとされる（AIChE 2008 が Rostrup-Nielsen &amp; Bak Hansen 1993 を引いて触媒設計の根拠にしている）。
+        同じ考え方を Ni で実現したのが Topsøe の SPARG（硫黄で Ni 表面の大きな原子の集団を塞ぎ核生成を止める。S/C 0.6 で H₂/CO 0.88 という記載がある。Basini 1998）。</p>
+      <p><b>⑤ ただし「炭素ができない」ではない。</b> JP2004-210626A 表 1 では Ru/MgO でも Ac = 2.8（850 ℃）で 400 h までは転化率 55 % を保つが、480 h で 49〜53 % に下がり、
+        Ac &lt; 1 のガスで再生すると戻る。Ni/Al₂O₃ は Ac = 1.1 で 10 h で 57 → 45 % に落ちて戻らない。
+        Ru の耐炭素性は「ウィスカーで触媒が壊れず、遅い被覆型の失活を再生で戻せる」と読むのが正確。</p>
+    </div>
+    <div class="note">
+      <p class="h">残る課題</p>
+      <p>WO 実施例 4（CO₂/C 2.4、水蒸気なし、H₂/CO 0.5）の管内 Eq は 500 ℃ で 30、600 ℃ で 10 と Ru の閾値も超える。
+        ここは閾値の比較だけでは説明できず、低温で触媒がほとんど働かず気相が未反応に近いまま昇温する（CO が少なく B・R が小さい）効果など、炭素の生成・ガス化の速度論が要る。
+        Ni の速度論（Snoeck &amp; Froment 1997・2002）は原著が有料で数値が未確認、Ru 上の炭素の生成・ガス化の定量モデルは見つかっていない（2026-12-06 調査）。
+        したがって本節の Ni / Ru 比較は「気相の a<sub>C</sub>」と「閾値の目安」の比較までで、炭素の析出量は予測していない。</p>
+    </div>
+  </section>
+
+
   <footer>
     <h3>出典</h3>
 
@@ -1264,6 +1387,13 @@ problem.constrain_carbon_activity(ReactOut, 1.0, T=900, P="1.04MPaG")   # 制約
       <b>⚠️ 扱っていないこと:</b> 全文検索で <span class="inl">炭素活量</span> 0 件 / <span class="inl">活量</span> 0 件 / <span class="inl">熱力学</span> 0 件。<b>a<sub>C</sub> という量そのものは使っていない</b>ので、判定基準の根拠にはならない。<b>「加圧は析出側に効く」の定性的裏づけ</b>として使う〕</span></li>
     </ul>
 
+    <p class="foot-grp">§10 改質管の速度式・Ru の炭素</p>
+    <ul>
+      <li><span class="f">二次資料から転記（原著未照合）</span><span class="d">J. Xu, G. F. Froment. “Methane steam reforming, methanation and water-gas shift: I. Intrinsic kinetics.” <i>AIChE J.</i> <b>35</b>(1), 88–96 (1989). <a class="doi" href="https://doi.org/10.1002/aic.690350109">10.1002/aic.690350109</a> 〔Ni の 3 反応 LHHW。平衡定数は Cantera で置き換え〕</span></li>
+      <li><span class="f">原著全文で確認</span><span class="d">J. Wei, E. Iglesia. “Reaction pathways and site requirements for the activation and chemical conversion of methane on Ru-based catalysts.” <i>J. Phys. Chem. B</i> <b>108</b>(22), 7253–7262 (2004). <a class="doi" href="https://doi.org/10.1021/jp030783l">10.1021/jp030783l</a> 〔3.2 wt% Ru/γ-Al₂O₃。r<sub>f</sub> = k·p<sub>CH₄</sub>（表面 Ru あたり、共反応物にゼロ次）。Table 2: H₂O で A = 4.7×10⁴ s⁻¹ kPa⁻¹・E = 91 kJ/mol、CO₂ で 8.7×10⁴・96 kJ/mol。WGS は 823–1023 K で平衡。反応条件でフィラメント炭素は検出されず〕</span></li>
+      <li><span class="f">未入手（数値未確認）</span><span class="d">J.-W. Snoeck, G. F. Froment, M. Fowles. <i>J. Catal.</i> <b>169</b>, 240–249 / 250–262 (1997). <a class="doi" href="https://doi.org/10.1006/jcat.1997.1634">10.1006/jcat.1997.1634</a> / <a class="doi" href="https://doi.org/10.1006/jcat.1997.1635">10.1006/jcat.1997.1635</a>；Snoeck, Froment. <i>Ind. Eng. Chem. Res.</i> <b>41</b>, 4252–4265 (2002). <a class="doi" href="https://doi.org/10.1021/ie010666h">10.1021/ie010666h</a> 〔Ni 上のフィラメント炭素の生成・ガス化速度論。二次資料（Severinsen et al., IECR 2021, 10.1021/acs.iecr.0c04910 の著者原稿）の転記表には符号や重複の誤記があり、原著照合まで実装しない〕</span></li>
+    </ul>
+
     <p class="foot-grp">二次資料（無料・要注意）</p>
     <ul>
       <li><span class="f">✅取得済（無料フルテキスト）</span><span class="d">L. Basini, L. Piovesan (Snamprogetti). “Reduction on Synthesis Gas Costs by Decrease of Steam/Carbon and Oxygen/Carbon Ratios in the Feedstock.” <i>Ind. Eng. Chem. Res.</i> <b>37</b>(1), 258–266 (1998). 〔低 S/C 化の<b>経済性</b>の分析（300,000 Nm³/h 規模）。SPARG は S/C = 0.6 で H₂/CO = 0.88 と記載。<b>Udengaard 1992 と Rostrup-Nielsen 1984/1993 を引用している数少ない無料資料</b>だが、<b>全文検索で <span class="inl">carbon activity</span> 0 件 / <span class="inl">whisker</span> 0 件 / <span class="inl">graphite</span> 0 件 / <span class="inl">O/C</span>（原子比としての表記）0 件</b>で、a<sub>C</sub> の定義には踏み込まない。<b>「低 S/C にしたい動機」の裏づけ用</b>。入手先 <span class="inl">lib3.dss.go.th/fulltext/Journal/Ind.Eng.Chem.Res/1998v37no.1-2/no.1/1998v37no1p258-266.pdf</span>（http のみ）〕</span></li>
@@ -1283,6 +1413,8 @@ problem.constrain_carbon_activity(ReactOut, 1.0, T=900, P="1.04MPaG")   # 制約
       <li><span class="f">examples/example_chiyoda_patent_check.py</span><span class="d">千代田の特許の実施例 6 点との照合（§6）と、298.15 K の生成ギブズによる熱力学データの確認</span></li>
       <li><span class="f">examples/example_inlet_carbon_limit.py</span><span class="d">入口ガスの a<sub>C</sub> = 1 温度と、有識者の値（465 / 525 ℃）との突き合わせ（§8.2）</span></li>
       <li><span class="f">examples/example_carbon_activity_vs_T.py</span><span class="d">改質器 A〜D の a<sub>C</sub> の温度依存図（§8。出口・組成固定 / 再平衡 / 入口供給の 3 本）</span></li>
+      <li><span class="f">examples/example_reformer_tube_carbon_activity.py</span><span class="d">改質管の PFR（Ni: Xu–Froment / Ru: Wei–Iglesia）・窓の判定・Ni/Ru 比較図（§10）</span></li>
+      <li><span class="f">tests/test_tube_carbon_window.py</span><span class="d">下限の定理・窓の判定・温度分布・Ru 速度式の検算（§10）</span></li>
       <li><span class="f">tests/test_carbon_activity.py</span><span class="d">平衡定数の検算・3 経路の一致・制約の自由度・限界の求解（13 件）</span></li>
       <li><span class="f">references/PAPERS_INDEX.md</span><span class="d">文献調査の記録（探索したキーワードと入手状況）</span></li>
     </ul>
