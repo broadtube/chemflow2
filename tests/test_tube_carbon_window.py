@@ -80,7 +80,51 @@ def test_solve_tube_shape_profile():
     z, T, _F = tube.solve_tube(F_in, P_A, 835.0, T_in=400.0, length=0.2, shape=2.0,
                                n_points=21)
     assert T[0] == pytest.approx(400.0) and T[-1] == pytest.approx(835.0)
-    assert np.all(np.diff(T) > 0)
-    assert T[10] == pytest.approx(400.0 + 435.0 * 0.25)
+    assert np.all(np.diff(z) > 0) and np.all(np.diff(T) >= 0)
+    np.testing.assert_allclose(T, 400.0 + 435.0 * (z / 0.2) ** 2)
     with pytest.raises(ValueError):
         tube.solve_tube(F_in, P_A, 835.0, shape=0.0)
+
+
+# --- Ru（Wei & Iglesia 2004） --------------------------------------------- #
+def test_ru_forward_rate_matches_table2_at_873K():
+    """平衡から遠い組成で r1 / (表面 Ru · p_CH4[kPa]) = k(873 K)。
+
+    Table 2 の実測 k は 0.18 s⁻¹ kPa⁻¹。同表の A・E（4.7e4, 91 kJ/mol）から組み直すと
+    0.169 で、表の丸めの分だけ 6 % ずれる。ここでは A・E を使う実装なので 8 % で見る。
+    """
+    p = {"CH4": 0.25, "H2O": 0.25, "CO": 0.0, "H2": 0.01, "CO2": 0.0}     # bar
+    r1, _r2, r3 = tube.ru_rates(p, 873.15)
+    n_s = tube.RU_LOADING / tube.M_RU * tube.RU_DISPERSION
+    assert r1 / (n_s * 25.0) == pytest.approx(0.18, rel=0.08)
+    assert r3 == 0.0
+
+
+def test_ru_rates_vanish_at_equilibrium():
+    """Gibbs 平衡組成では改質もシフトも正味 0。"""
+    T = 1073.15
+    F_in = _feed_A()
+    p_atm = tube.equilibrium_partials(F_in, T, P_A)
+    p_bar = {s: v * 1.01325 for s, v in p_atm.items()}
+    r1, r2, _ = tube.ru_rates(p_bar, T)
+    r1_far, _, _ = tube.ru_rates({**p_bar, "CO": 0.0}, T)
+    assert abs(r1) < 1e-6 * abs(r1_far)
+    assert abs(r2) < 1e-6 * tube.WGS_FAST
+
+
+def test_ru_tube_tracks_equilibrium_downstream():
+    """既定の Ru 触媒では入口 1 cm より先の 3 経路最大が Eq に貼り付き、出口は平衡転化率。"""
+    F_in = _feed_A()
+    z, T, F = tube.solve_tube(F_in, P_A, 835.0, catalyst="ru", n_points=41)
+    ac = tube.carbon_profiles(z, T, F, F_in, P_A)
+    mx = np.max([ac[r] for r in tube.CARBON_ROUTES], axis=0)
+    k = z >= 0.05
+    assert np.all(mx[k] >= ac["equilibrium"][k] * (1 - 1e-3))
+    assert np.all(mx[k] <= ac["equilibrium"][k] * 1.1)
+    x = 1 - F["CH4"][-1] / F_in["CH4"]
+    assert x == pytest.approx(0.879, abs=0.003)
+
+
+def test_unknown_catalyst_rejected():
+    with pytest.raises(ValueError):
+        tube.solve_tube(_feed_A(), P_A, 835.0, catalyst="pt")

@@ -1,4 +1,4 @@
-r"""サンプル: 改質管を Xu–Froment 速度式の PFR で解き、軸方向の炭素活量を描く。
+r"""サンプル: 改質管を速度式（Ni: Xu–Froment / Ru: Wei–Iglesia）の PFR で解き、軸方向の炭素活量を描く。
 
 example_carbon_activity_vs_T.py は横軸が**温度**で、管内の途中は「平衡への接近度 f」を
 振った束で代用していた（改質器モデルが出口の Gibbs 平衡しか持たないため）。ここでは
@@ -36,6 +36,58 @@ n = 1（既定）が線形。n > 1 で入口側をゆっくり昇温し、n < 1 
    管の出口が平衡に近づいたとき、経路別の a_C が平衡 a_C に正しく収束する。
 ⚠️ 有効係数 η は一定値（既定 0.1）。粒内拡散を解いていない。温度分布も与えたもので、
    実際の管（外部加熱と吸熱反応の釣り合い）を解いたものではない。
+
+────────────────────────────────────────────────────────────────────────
+Ru 触媒（--catalyst ru）— Wei & Iglesia (2004) の一次式
+────────────────────────────────────────────────────────────────────────
+J. Wei, E. Iglesia, J. Phys. Chem. B 108 (2004) 7253–7262, DOI 10.1021/jp030783l
+（3.2 wt% Ru/γ-Al2O3, 分散度 44.2 %, 823–1023 K, 原著全文で確認）:
+
+    正反応   r_f = k · p_CH4        [表面 Ru 原子あたり s⁻¹], k [s⁻¹ kPa⁻¹], p_CH4 [kPa]
+             CO2・H2O・H2・CO にはゼロ次（律速は C–H 解離）
+    正味     r_n = r_f · (1 − η2),   η2 = p_CO·p_H2³ / (p_CH4·p_H2O·K1)
+    Table 2  共反応物 H2O: A = 4.7e4 s⁻¹ kPa⁻¹, E = 91 kJ/mol（873 K で k = 0.18）
+             共反応物 CO2: A = 8.7e4,          E = 96 kJ/mol（873 K で k = 0.16）
+
+原著は「WGS は全域で平衡」としているので、ここでは改質 I を上式で、シフト II を
+十分速い可逆の一次式（WGS_FAST）で解く（反応 III は 0）。WGS が平衡なら DRM の η1 と
+SMR の η2 は一致するので、CH4 の消費を I 1 本に寄せても同じ。表面 Ru 量
+[mol/kg_cat] = 担持率 / M_Ru × 分散度 で触媒重量あたりに直す（既定は原著の触媒の
+3.2 wt%・44.2 % → 0.140 mol/kg）。
+
+⚠️ 千代田の CT-CO2AR 型（Ru 数百 ppm / 低表面積 MgO）の分散度と有効係数は公表値が無いので、
+   既定値は**原著の触媒**のまま。--ru-loading / --ru-dispersion / --eta で振ること。
+⚠️ 原著の温度範囲は 550–750 ℃。入口側（400 ℃ 台）は外挿。
+⚠️ **速度式に炭素生成の項は無い**。Ru の耐炭素性は a_C には現れず（a_C は気相だけで決まる）、
+   析出が始まる閾値の側に出る（Rostrup-Nielsen & Bak Hansen 1993 Fig. 4 の読み取りで
+   Ru ≈ 6.4、Ni-a ≈ 1.5。黒鉛基準の a_C がこれを超えて初めて析出。±30 %）。
+   ただし千代田 JP2004-210626A 表1 では Ru/MgO でも Ac = 2.8 で 480 h で緩やかに失活し、
+   Ac < 1 で再生できる。「炭素ができない」ではなく「ウィスカーで壊れない」が正確。
+
+Ni と Ru の比較（--compare）は、同じ管・温度分布で両方を解き、3 経路最大 a_C と
+CH4 転化率を 1 枚に重ねる（tube_carbon_compare_{case}{suffix}.png）。
+
+実測（L = 0.5 m, 線形, η = 0.1, Ru は既定の触媒。括弧内は入口 1 cm 以降の最大）:
+
+    条件                        触媒   管内の 3 経路最大 a_C        出口 CH4 転化率（平衡）
+    A, 300 → 835 ℃              Ni     23.3（335 ℃）              87.6 %（87.9 %）
+                                Ru     143（入口 3 µm）（3.1）     87.9 %
+    A, 550 → 835 ℃              Ni     7.3（入口）（2.0）          87.8 %
+                                Ru     13.9（入口）（1.96 ≈ Eq）   87.9 %
+    E, 400 → 875 ℃              Ni     16.5（406 ℃）（15.3）       94.7 %（94.8 %）
+                                Ru     34.7（入口）（4.1 ≈ Eq）    94.8 %
+    A + H2O 80, 400 → 835 ℃,    Ni     0.80                        96.0 %（96.3 %）
+      n = 2, L = 1 m            Ru     0.82（0.74）                96.3 %
+
+  - Ru は 1 cm より先では Eq（窓の下限）に貼り付く。Ni は入口側で CO の行き過ぎ
+    （反応 I がシフトより先行）やメタン化の遅れで Eq より大きく上に出る。
+  - Ru の入口数 µm の鋭いピークは「供給ガス + シフト平衡」の状態。逆シフトで CO2 + H2 から
+    CO ができ、改質（低温ではメタン化）が追いつく前に Boudouard / CO 還元が跳ねる。
+    WGS_FAST を 1e2〜1e4 に振ってもピーク値はほぼ同じ（シフト平衡の値そのもの）。
+    原著の WGS 平衡の確認は 550–750 ℃ なので、それより低い入口では外挿。
+  - A/E は Ru でも a_C < 1 にできない（窓の判定どおり）。1 cm より先の最大 2.0〜4.1 は
+    Ru 閾値 ≈ 6.4 の下、Ni-a ≈ 1.5 の上。
+  - 水蒸気を足した成立例では Ni・Ru どちらも 1 未満。
 
 ────────────────────────────────────────────────────────────────────────
 図
@@ -93,7 +145,7 @@ B・M・R は**PFR で解いた実際の（非平衡の）局所組成**から�
 
 PFR で実際に通せた例（L = 1 m, D = 12.7 mm, Xu–Froment, η = 0.1）:
 
-    A + H2O 80, T_in 400 ℃, n = 2   → 管内の 3 経路最大 0.78, CH4 転化率 96 %
+    A + H2O 80, T_in 400 ℃, n = 2   → 管内の 3 経路最大 0.80, CH4 転化率 96 %
     F + H2O 80, T_in 420 ℃, n = 2   → 0.76
     E + H2O 100, T_in 400 ℃, n = 1  → 0.83
   T_in を 380 ℃ に下げると入口直後の CO の行き過ぎ（反応 I がシフトより先に進む）で
@@ -111,9 +163,20 @@ PFR で実際に通せた例（L = 1 m, D = 12.7 mm, Xu–Froment, η = 0.1）:
     PYTHONPATH=. python3 -u examples/example_reformer_tube_carbon_activity.py \
         --case A --steam-add 80 --T-in 400 --T-shape 2 --length 1.0
 
+    # Ru（Wei–Iglesia）で解く / Ni と Ru を両方解いて比較図も出す
+    PYTHONPATH=. python3 -u examples/example_reformer_tube_carbon_activity.py --catalyst ru
+    PYTHONPATH=. python3 -u examples/example_reformer_tube_carbon_activity.py --compare --case E --T-in 400
+    # Ru の担持率・分散度を振る（例: 800 ppm・分散度 30 %。千代田型の公表値は無いので仮定）
+    #   → 表面 Ru が 1/60 になり改質が平衡に追いつかない: 出口 CH4 転化率 85.1 %（平衡 87.9 %）、
+    #     入口 1 cm 以降の最大 a_C 19（低温で改質が遅れ、シフト平衡の CO が Boudouard 側に出る）
+    PYTHONPATH=. python3 -u examples/example_reformer_tube_carbon_activity.py \
+        --catalyst ru --ru-loading 0.0008 --ru-dispersion 0.3
+
 出力（既定の引数なら接尾辞なし。変えた引数は接尾辞 {suffix} に入る。例 _steam80_Tin400_n2_L1）:
     examples/output/reformer/tube_carbon_activity_{case}{suffix}.png と .csv   軸方向の図
     examples/output/reformer/tube_carbon_window_{case}{suffix}.png             窓の図
+    examples/output/reformer/tube_carbon_activity_{case}{suffix}_ru.png / .csv Ru の軸方向
+    examples/output/reformer/tube_carbon_compare_{case}{suffix}.png            Ni と Ru の比較
 要 Cantera + matplotlib。図中のラベルは英語（CJK フォントが無い環境で豆腐になるため）。
 """
 
@@ -150,6 +213,18 @@ XF_PARAMS = {
 }
 #: kmol/(kg·h) → mol/(kg·s)
 RATE_UNIT = 1000.0 / 3600.0
+
+MODEL_LABEL = {"ni": "Ni, Xu–Froment", "ru": "Ru, Wei–Iglesia"}
+CATALYST_COLOR = {"ni": "#2a78d6", "ru": "#c9a227"}
+
+#: Wei & Iglesia 2004 Table 2（A [s⁻¹ kPa⁻¹], E [kJ/mol]）。表面 Ru 原子あたり。
+RU_PARAMS = {"h2o": (4.7e4, 91.0), "co2": (8.7e4, 96.0)}
+M_RU = 0.10107          # [kg/mol]
+RU_LOADING = 0.032      # [-] 原著の触媒 3.2 wt%
+RU_DISPERSION = 0.442   # [-] 同 44.2 %
+#: Ru でシフトを平衡に保つための速い一次式の係数 [mol/(kg_cat·s·bar²)]。
+#: 原著は「WGS は平衡」としか言わないので数値に意味は無い（平衡に貼り付けば良い）。
+WGS_FAST = 1.0e3
 
 #: 既定の管（「適当に」決めた実験室規模）。供給 113 NL/h に対して出口で平衡近くまで進む大きさ。
 LENGTH = 0.5        # [m]
@@ -232,6 +307,25 @@ def xf_rates(p_bar: dict[str, float], T_kelvin: float) -> tuple[float, float, fl
     return r1 * RATE_UNIT, r2 * RATE_UNIT, r3 * RATE_UNIT
 
 
+def ru_rates(p_bar: dict[str, float], T_kelvin: float, *, coreactant: str = "h2o",
+             loading: float = RU_LOADING, dispersion: float = RU_DISPERSION
+             ) -> tuple[float, float, float]:
+    """Ru（Wei & Iglesia 2004）の (r1, r2, r3) [mol/(kg_cat·s)]。r3 = 0。
+
+    r1 = n_s · k · p_CH4[kPa] · (1 − η2)、r2 は平衡に貼り付けるための速いシフト。
+    """
+    pCH4, pH2O, pCO, pH2, pCO2 = (max(p_bar[s], 0.0) for s in SPECIES)
+    K1, K2, _K3 = reforming_K(T_kelvin)
+    A, E = RU_PARAMS[coreactant]
+    n_s = loading / M_RU * dispersion                       # 表面 Ru [mol/kg_cat]
+    k = A * math.exp(-E / (R_KJ * T_kelvin))                # [s⁻¹ kPa⁻¹]
+    # p_CH4·(1 − η2)。A〜F は H2O を含むが、0 でも発散しないように下限を置く
+    drive = pCH4 - pCO * pH2 ** 3 / (K1 * max(pH2O, 1e-12))
+    r1 = n_s * k * drive * 100.0                            # p [bar] → [kPa]
+    r2 = WGS_FAST * (pCO * pH2O - pH2 * pCO2 / K2)
+    return r1, r2, 0.0
+
+
 #: 量論 ν[成分][反応]（反応 I, II, III）
 NU = {"CH4": (-1, 0, -1), "H2O": (-1, -1, -2), "CO": (1, -1, 0),
       "H2": (3, 1, 4), "CO2": (0, 1, 1)}
@@ -243,13 +337,22 @@ NU = {"CH4": (-1, 0, -1), "H2O": (-1, -1, -2), "CO": (1, -1, 0),
 def solve_tube(F_in: dict[str, float], P_pa: float, T_op: float, *,
                T_in: float = T_IN, length: float = LENGTH, diameter: float = DIAMETER,
                rho_bed: float = RHO_BED, eta: float = ETA, shape: float = T_SHAPE,
-               n_points: int = 201):
+               catalyst: str = "ni", ru_opts: dict | None = None, n_points: int = 201):
     """管を解いて (z [m], T [℃], {成分: F [mol/s] 配列}) を返す。F_in は mol/s。
 
     温度は T_in + (T_op − T_in)·(z/L)^shape（shape > 0 なので単調増加）。
+    catalyst は "ni"（Xu–Froment）か "ru"（Wei–Iglesia）。ru_opts は ru_rates() の
+    キーワード（coreactant / loading / dispersion）。
     """
     if shape <= 0:
         raise ValueError("shape は正（温度分布を単調増加にするため）")
+    if catalyst == "ni":
+        rates = xf_rates
+    elif catalyst == "ru":
+        def rates(p, T_kelvin):
+            return ru_rates(p, T_kelvin, **(ru_opts or {}))
+    else:
+        raise ValueError(f"catalyst は 'ni' か 'ru'（{catalyst!r}）")
     area = math.pi / 4 * diameter ** 2
     P_bar = P_pa / 1e5
 
@@ -260,12 +363,14 @@ def solve_tube(F_in: dict[str, float], P_pa: float, T_op: float, *,
         F = np.maximum(F, 0.0)
         tot = F.sum()
         p = {s: F[i] / tot * P_bar for i, s in enumerate(SPECIES)}
-        r = xf_rates(p, float(T_at(z)) + 273.15)
+        r = rates(p, float(T_at(z)) + 273.15)
         return [rho_bed * area * eta * sum(nu * rj for nu, rj in zip(NU[s], r))
                 for s in SPECIES]
 
     F0 = [F_in[s] for s in SPECIES]
-    z = np.linspace(0.0, length, n_points)
+    # 入口直後は CO の行き過ぎなどで a_C が鋭く跳ねるので、等間隔に対数間隔の点を足す
+    z = np.unique(np.concatenate([np.linspace(0.0, length, n_points),
+                                  length * np.geomspace(1e-6, 0.05, n_points // 2)]))
     sol = solve_ivp(rhs, (0.0, length), F0, method="BDF", t_eval=z, rtol=1e-8, atol=1e-14)
     if not sol.success:
         raise RuntimeError(f"PFR の積分に失敗: {sol.message}")
@@ -370,7 +475,8 @@ def draw(tag, z, T, ac, P_label, geom, path):
     leg = ax2.legend(h1 + h2, l1 + l2, loc="upper center", bbox_to_anchor=(0.5, -0.13),
                      ncol=3, frameon=False, fontsize=8.8, labelcolor=INK2)
     leg.set_zorder(8)
-    ax.set_title(f"Case {tag} — reformer tube (Xu–Froment PFR), {P_label}   "
+    ax.set_title(f"Case {tag} — reformer tube ({MODEL_LABEL[geom.get('catalyst', 'ni')]} PFR), "
+                 f"{P_label}   "
                  f"L={geom['length']:g} m, D={geom['diameter']*1e3:g} mm, "
                  f"$\\eta$={geom['eta']:g}, T ∝ (z/L)^{geom.get('shape', 1.0):g}",
                  color=INK, fontsize=11.5, pad=12, loc="left")
@@ -421,6 +527,91 @@ def draw_window(tag, win, P_label, path):
     return path
 
 
+def draw_compare(tag, runs, P_label, geom, path):
+    """Ni と Ru を同じ管・温度分布で解いた結果を重ねる。runs = {触媒: (z, T, F, ac, F_in)}。
+
+    上段: 温度（左軸）と CH4 転化率（右軸）。下段: 3 経路最大 a_C と Eq、閾値の参考線。
+    """
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(9.0, 8.4), dpi=200, sharex=True,
+                                   gridspec_kw={"height_ratios": [1, 1.4]})
+    fig.patch.set_facecolor(SURFACE)
+    any_run = next(iter(runs.values()))
+    z0, T0 = any_run[0], any_run[1]
+    for a in (ax1, ax2):
+        a.set_facecolor(SURFACE)
+        a.grid(True, color=GRID, lw=0.7)
+        a.tick_params(colors=MUTED, labelsize=9.5)
+        for side in ("top",):
+            a.spines[side].set_visible(False)
+    ax1.plot(z0, T0, color=TEMPCOL, lw=2.4, label="Temperature (left)")
+    ax1.set_ylabel("Temperature  [°C]", color=TEMPCOL, fontsize=10.5)
+    ax1b = ax1.twinx()
+    for cat, (z, _T, F, _ac, F_in) in runs.items():
+        x = 1.0 - F["CH4"] / F_in["CH4"]
+        ax1b.plot(z, x * 100, color=CATALYST_COLOR[cat], lw=1.9,
+                  label=f"CH$_4$ conversion — {MODEL_LABEL[cat]}")
+    ax1b.set_ylabel("CH$_4$ conversion  [%]", color=INK2, fontsize=10.5)
+    ax1b.tick_params(colors=MUTED, labelsize=9.5)
+    ax1b.spines["top"].set_visible(False)
+    h1, l1 = ax1.get_legend_handles_labels()
+    h2, l2 = ax1b.get_legend_handles_labels()
+    ax1.legend(h1 + h2, l1 + l2, loc="upper left", frameon=False, fontsize=8.6,
+               labelcolor=INK2)
+
+    ax2.axhline(1.0, color=ACCENT, lw=1.3, ls=(0, (4, 3)), label="$a_C = 1$ (graphite)")
+    for (name, val), ls in zip(CRIT_LINES.items(), (":", "-.")):
+        ax2.axhline(val, color=MUTED, lw=1.0, ls=ls, label=f"{name} threshold ≈ {val:g}")
+    for cat, (z, _T, _F, ac, _F_in) in runs.items():
+        mx = np.max([ac[r] for r in CARBON_ROUTES], axis=0)
+        ax2.plot(z, np.where(mx > 0, mx, np.nan), color=CATALYST_COLOR[cat], lw=2.0,
+                 label=f"max of B/M/R — {MODEL_LABEL[cat]}")
+    ax2.plot(z0, any_run[3]["equilibrium"], color=EQCOL, lw=2.0, ls="--",
+             label="Eq at local T (lower bound)")
+    ax2.set_yscale("log")
+    ax2.set_ylabel("Carbon activity  $a_C$  [-]  (log)", color=INK2, fontsize=10.5)
+    ax2.set_xlabel("Axial position  z  [m]", color=INK2, fontsize=10.5)
+    ax2.set_xlim(z0[0], z0[-1])
+    ax2.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2, frameon=False,
+               fontsize=8.6, labelcolor=INK2)
+    ax1.set_title(f"Case {tag} — Ni vs Ru, {P_label}   L={geom['length']:g} m, "
+                  f"D={geom['diameter']*1e3:g} mm, $\\eta$={geom['eta']:g}, "
+                  f"T ∝ (z/L)^{geom['shape']:g}", color=INK, fontsize=11.5, pad=12, loc="left")
+    fig.tight_layout()
+    fig.savefig(path, facecolor=SURFACE, bbox_inches="tight")
+    plt.close(fig)
+    return path
+
+
+def report(z, T, F, ac, F_in, P_pa, T_op):
+    """出口と管内の a_C を標準出力に出し、(管内の 3 経路最大, その位置の index) を返す。"""
+    x_ch4 = (F_in["CH4"] - F["CH4"][-1]) / F_in["CH4"]
+    x_co2 = (F_in["CO2"] - F["CO2"][-1]) / F_in["CO2"]
+    p_eq = equilibrium_partials(F_in, T_op + 273.15, P_pa)
+    eq_tot = sum(p_eq.values())
+    c_in = F_in["CH4"] + F_in["CO2"]
+    x_ch4_eq = 1 - (p_eq["CH4"] / eq_tot) / ((p_eq["CH4"] + p_eq["CO"] + p_eq["CO2"]) / eq_tot) \
+        * c_in / F_in["CH4"]
+    print(f"出口: CH4 転化率 {x_ch4*100:.2f} %（平衡 {x_ch4_eq*100:.2f} %）, "
+          f"CO2 転化率 {x_co2*100:.2f} %, H2/CO {F['H2'][-1]/F['CO'][-1]:.3f}")
+    print("出口 a_C: " + ", ".join(f"{r} {ac[r][-1]:.4f}" for r in CARBON_ROUTES)
+          + f", 平衡 {ac['equilibrium'][-1]:.4f}")
+    for k in list(CARBON_ROUTES) + ["equilibrium"]:
+        above = np.where(ac[k] > 1.0)[0]
+        rng = (f"z = {z[above.min()]:.3f}〜{z[above.max()]:.3f} m "
+               f"（{T[above.min()]:.0f}〜{T[above.max()]:.0f} ℃）") if len(above) else "なし"
+        print(f"  a_C > 1 の区間 {k:13s}: {rng}")
+    mx = np.max([ac[r] for r in CARBON_ROUTES], axis=0)
+    i = int(mx.argmax())
+    print(f"管内の 3 経路最大 a_C: {mx[i]:.3f}（z = {z[i]:.4g} m, {T[i]:.0f} ℃）"
+          f" → {'全域で 1 未満' if mx[i] < 1.0 else '1 を超える区間あり'}")
+    rest = np.where(z >= 0.01)[0]
+    if len(rest):
+        j = rest[int(mx[rest].argmax())]
+        print(f"  入口 1 cm 以降の最大  : {mx[j]:.3f}（z = {z[j]:.3f} m, {T[j]:.0f} ℃, "
+              f"Eq {ac['equilibrium'][j]:.3f}）")
+    return mx[i], i
+
+
 def write_csv(path, z, T, F, ac):
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh, lineterminator="\n")
@@ -447,7 +638,7 @@ def feed_of(tag: str) -> dict[str, float]:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="改質管（Xu–Froment PFR）の軸方向の炭素活量")
+    ap = argparse.ArgumentParser(description="改質管（Ni: Xu–Froment / Ru: Wei–Iglesia の PFR）の軸方向の炭素活量")
     ap.add_argument("--case", default="A", help=f"改質条件（{'/'.join(CASES)}）")
     ap.add_argument("--T-in", type=float, default=T_IN, help=f"入口温度 [℃]（既定 {T_IN:g}）")
     ap.add_argument("--length", type=float, default=LENGTH, help=f"管長 [m]（既定 {LENGTH:g}）")
@@ -462,6 +653,16 @@ def main():
                     help="温度分布の指数 n: T = T_in + (T_out − T_in)(z/L)^n（既定 1 = 線形）")
     ap.add_argument("--steam-add", type=float, default=0.0,
                     help="供給に足す水蒸気 [NL/h]（既定 0）")
+    ap.add_argument("--catalyst", choices=("ni", "ru"), default="ni",
+                    help="ni = Xu–Froment（既定）, ru = Wei–Iglesia")
+    ap.add_argument("--compare", action="store_true",
+                    help="Ni と Ru を両方解いて比較図も出す（--catalyst は無視）")
+    ap.add_argument("--ru-coreactant", choices=tuple(RU_PARAMS), default="h2o",
+                    help="Ru の A・E に使う Wei–Iglesia Table 2 の行（既定 h2o）")
+    ap.add_argument("--ru-loading", type=float, default=RU_LOADING,
+                    help=f"Ru 担持率 [-]（既定 {RU_LOADING:g} = 原著の触媒）")
+    ap.add_argument("--ru-dispersion", type=float, default=RU_DISPERSION,
+                    help=f"Ru 分散度 [-]（既定 {RU_DISPERSION:g} = 原著の触媒）")
     args = ap.parse_args()
     if args.case not in CASES:
         ap.error(f"--case は {list(CASES)} のいずれか")
@@ -486,7 +687,12 @@ def main():
         (f"_L{args.length:g}", args.length != LENGTH),
         (f"_D{args.diameter*1e3:g}mm", args.diameter != DIAMETER),
         (f"_eta{args.eta:g}", args.eta != ETA),
-        (f"_rho{args.rho_bed:g}", args.rho_bed != RHO_BED)) if on)
+        (f"_rho{args.rho_bed:g}", args.rho_bed != RHO_BED),
+        (f"_ru{args.ru_coreactant}", args.ru_coreactant != "h2o"),
+        (f"_ruw{args.ru_loading:g}", args.ru_loading != RU_LOADING),
+        (f"_rud{args.ru_dispersion:g}", args.ru_dispersion != RU_DISPERSION)) if on)
+    ru_opts = dict(coreactant=args.ru_coreactant, loading=args.ru_loading,
+                   dispersion=args.ru_dispersion)
 
     shape_txt = "線形" if args.T_shape == 1.0 else f"(z/L)^{args.T_shape:g}"
     print(f"=== 改質 {args.case}: 入口 {args.T_in:g} ℃ → 出口 {T_op:g} ℃（{shape_txt}）, {P_label}")
@@ -494,6 +700,10 @@ def main():
         print(f"    ⚠️ 出口温度 {T_op:g} ℃ は想定範囲 {T_OUT_RANGE[0]:g}〜{T_OUT_RANGE[1]:g} ℃ の外")
     print(f"    管 L={args.length:g} m, D={args.diameter*1e3:g} mm, 触媒 {W*1e3:.1f} g, "
           f"η={args.eta:g}")
+    if args.compare or args.catalyst == "ru":
+        n_s = args.ru_loading / M_RU * args.ru_dispersion
+        print(f"    Ru: Wei–Iglesia（{args.ru_coreactant} の行）, 担持 {args.ru_loading*100:g} wt%, "
+              f"分散度 {args.ru_dispersion*100:g} % → 表面 Ru {n_s:.3f} mol/kg")
     print("    供給 [NL/h]: " + ", ".join(f"{s} {F_in[s]*3600*NV:.2f}" for s in SPECIES)
           + f"  (S/C {F_in['H2O']/F_in['CH4']:.2f}, CO2/CH4 {F_in['CO2']/F_in['CH4']:.2f})")
 
@@ -512,40 +722,31 @@ def main():
     else:
         print("  → どんな単調増加の温度分布でも全経路 a_C < 1 では通せない（供給組成の問題）")
 
-    z, T, F = solve_tube(F_in, P_pa, T_op, T_in=args.T_in, length=args.length,
-                         diameter=args.diameter, rho_bed=args.rho_bed, eta=args.eta,
-                         shape=args.T_shape)
-    ac = carbon_profiles(z, T, F, F_in, P_pa)
-
-    x_ch4 = (F_in["CH4"] - F["CH4"][-1]) / F_in["CH4"]
-    x_co2 = (F_in["CO2"] - F["CO2"][-1]) / F_in["CO2"]
-    p_eq = equilibrium_partials(F_in, T_op + 273.15, P_pa)
-    eq_tot = sum(p_eq.values())
-    c_in = F_in["CH4"] + F_in["CO2"]
-    x_ch4_eq = 1 - (p_eq["CH4"] / eq_tot) / ((p_eq["CH4"] + p_eq["CO"] + p_eq["CO2"]) / eq_tot) \
-        * c_in / F_in["CH4"]
-    print(f"\n出口: CH4 転化率 {x_ch4*100:.2f} %（平衡 {x_ch4_eq*100:.2f} %）, "
-          f"CO2 転化率 {x_co2*100:.2f} %, H2/CO {F['H2'][-1]/F['CO'][-1]:.3f}")
-    print("出口 a_C: " + ", ".join(f"{r} {ac[r][-1]:.4f}" for r in CARBON_ROUTES)
-          + f", 平衡 {ac['equilibrium'][-1]:.4f}")
-    for k in list(CARBON_ROUTES) + ["equilibrium"]:
-        above = np.where(ac[k] > 1.0)[0]
-        rng = (f"z = {z[above.min()]:.3f}〜{z[above.max()]:.3f} m "
-               f"（{T[above.min()]:.0f}〜{T[above.max()]:.0f} ℃）") if len(above) else "なし"
-        print(f"  a_C > 1 の区間 {k:13s}: {rng}")
-    mx = np.max([ac[r] for r in CARBON_ROUTES], axis=0)
-    i = int(mx.argmax())
-    print(f"管内の 3 経路最大 a_C: {mx[i]:.3f}（z = {z[i]:.3f} m, {T[i]:.0f} ℃）"
-          f" → {'全域で 1 未満' if mx[i] < 1.0 else '1 を超える区間あり'}")
-
     os.makedirs(OUT, exist_ok=True)
-    png = os.path.join(OUT, f"tube_carbon_activity_{args.case}{suffix}.png")
-    csv_path = os.path.join(OUT, f"tube_carbon_activity_{args.case}{suffix}.csv")
     win_png = os.path.join(OUT, f"tube_carbon_window_{args.case}{suffix}.png")
-    draw(args.case, z, T, ac, P_label, geom, png)
-    write_csv(csv_path, z, T, F, ac)
     draw_window(args.case, win, P_label, win_png)
-    print(f"\n図 : {png}\nCSV: {csv_path}\n窓 : {win_png}")
+
+    cats = ("ni", "ru") if args.compare else (args.catalyst,)
+    runs = {}
+    for cat in cats:
+        z, T, F = solve_tube(F_in, P_pa, T_op, T_in=args.T_in, length=args.length,
+                             diameter=args.diameter, rho_bed=args.rho_bed, eta=args.eta,
+                             shape=args.T_shape, catalyst=cat, ru_opts=ru_opts)
+        ac = carbon_profiles(z, T, F, F_in, P_pa)
+        runs[cat] = (z, T, F, ac, F_in)
+        print(f"\n--- 触媒 {MODEL_LABEL[cat]} ---")
+        report(z, T, F, ac, F_in, P_pa, T_op)
+        tail = "" if cat == "ni" else "_ru"           # Ni は従来どおりの名前
+        png = os.path.join(OUT, f"tube_carbon_activity_{args.case}{suffix}{tail}.png")
+        csv_path = os.path.join(OUT, f"tube_carbon_activity_{args.case}{suffix}{tail}.csv")
+        draw(args.case, z, T, ac, P_label, dict(geom, catalyst=cat), png)
+        write_csv(csv_path, z, T, F, ac)
+        print(f"図 : {png}\nCSV: {csv_path}")
+    if args.compare:
+        cmp_png = os.path.join(OUT, f"tube_carbon_compare_{args.case}{suffix}.png")
+        draw_compare(args.case, runs, P_label, geom, cmp_png)
+        print(f"比較: {cmp_png}")
+    print(f"窓 : {win_png}")
 
 
 if __name__ == "__main__":
