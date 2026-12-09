@@ -159,6 +159,7 @@
     <a href="#tdep">温度依存</a>
     <a href="#impl">実装</a>
     <a href="#tube">管内</a>
+    <a href="#noble">貴金属</a>
   </div>
 </nav>
 
@@ -1345,6 +1346,110 @@ problem.constrain_carbon_activity(ReactOut, 1.0, T=900, P="1.04MPaG")   # 制約
     </div>
   </section>
 
+  <!-- ============ 貴金属の耐コーク性 ============ -->
+  <section id="noble">
+    <div class="sec-head">
+      <h2>11 &nbsp;なぜ Ru・Rh は Ni よりコークが少ないか — メカニズムと根拠</h2>
+      <span class="tag">2026-12-10</span>
+    </div>
+    <p class="cite">主根拠: Rostrup-Nielsen &amp; Bak Hansen, <i>J. Catal.</i> <b>144</b> 38–49 (1993)（<code>rostrupnielsen1993.pdf</code>）·
+      Ni の機構: Alstrup ほか, <i>Mater. Corros.</i> <b>49</b> 367–372 (1998)（<code>55603406.pdf</code>）·
+      触媒設計: 千代田 JP2004-210626A・Mikuriya ほか AIChE 2008。各項目の出典は表の右端と節末の一覧に<b>該当箇所まで</b>書く。</p>
+
+    <p>§5・§10 で「Ru は閾値が高い」「炭素側の速度論が違う」と書いた中身を、<b>機構ごとに分けて、どの資料のどこに書いてあるか</b>を整理する。
+      先に結論を書くと、<b>決め手は熱力学ではなく速度論</b>で、中心は<b>「Ni は炭素を溶かしてウィスカーを伸ばすが、Ru・Rh はその経路を持たない」</b>こと。
+      ただし<b>貴金属側の機構は「観察と整合する説明」の段階</b>で、定量モデルは無い（§10「残る課題」）。</p>
+
+    <p class="subhead">11.1 &nbsp;まず事実 — 何がどれだけ少ないのか</p>
+    <div class="tbl-scroll">
+      <table>
+        <caption>Ni と貴金属の炭素析出の比較（実測）</caption>
+        <thead><tr><th>試験</th><th>条件</th><th>Ni</th><th>Ru / Rh</th><th>出典（該当箇所）</th></tr></thead>
+        <tbody>
+          <tr><td>CH₄/H₂ 中の析出速度（TGA）</td><td>CH₄/H₂ = 95/5、500・650 ℃、常圧</td><td>500 ℃ で直線的に増え続ける（20 分で約 3 wt%）</td><td>Ru は両温度で少ない。Rh は 500 ℃ で少ないが <b>650 ℃ では速い</b></td><td>RN 1993 Fig. 5・§3.2</td></tr>
+          <tr><td>炭素の形態（電顕）</td><td>同上</td><td><b>ウィスカー</b>（径 5–20 nm、先端に Ni）</td><td>Ru: <b>No whiskers</b>。Rh: 650 ℃ でウィスカーが見えたが Fe 汚染由来と判断</td><td>RN 1993 Table 3・§3.2</td></tr>
+          <tr><td>改質ガスでの昇温試験</td><td>CH₄/CO₂/H₂ = 20/20/1、577 → 847 ℃（0.75 ℃/min）</td><td>577–610 ℃ で析出開始</td><td><b>847 ℃ まで析出なし</b>（Ru・Rh とも）</td><td>RN 1993 Table 4・§3.3</td></tr>
+          <tr><td>同じ低分散で金属だけ比べる</td><td>MgO(LSA) 担持、CH₄/CO₂ = 1、1.0 MPa</td><td>析出量が格段に多い</td><td>（Pt で比較）少ない。「活性金属自身がもつ炭素生成特性を反映」</td><td>冨重 2001 Table 6・7 と本文</td></tr>
+          <tr><td>長時間運転</td><td>850 ℃、Ac 2.8（Ru）／ Ac 1.1（Ni）</td><td>Ni/Al₂O₃: 10 h で転化率 57 → 45 %、戻らない</td><td>Ru/MgO: 400 h まで 55 % を維持、480 h で低下、<b>Ac &lt; 1 で再生すると戻る</b></td><td>JP2004-210626A 表 1（§10.4 ⑤）</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>どの試験でも黒鉛基準の a<sub>C</sub> は 1 を大きく超えている。たとえば Table 4 の供給ガス（常圧）の CH₄ 分解経路は、本実装の <code>carbon_activity</code> で 577 ℃ 約 1,300、847 ℃ 約 27,000（Ru の転化率は 800 ℃ でも数 % なので、ガスはほぼこのまま）。
+      したがって「貴金属では a<sub>C</sub> が下がるから付かない」のではなく、<b>熱力学的には析出してよい条件で付かない</b>。以下はその理由。</p>
+
+    <p class="subhead">11.2 &nbsp;メカニズム — 6 つの要因と根拠</p>
+    <div class="tbl-scroll">
+      <table>
+        <caption>Ni と Ru・Rh の違いを生む要因（確度は「原著が実測・明言」＞「原著が推定」＞「特許・二次資料の主張」）</caption>
+        <thead><tr><th>#</th><th>要因</th><th>Ni</th><th>Ru・Rh</th><th>根拠（資料と該当箇所）</th><th>確度</th></tr></thead>
+        <tbody>
+          <tr><td>①</td><td><b>炭素の溶解 → 拡散 → 析出（ウィスカー成長）</b></td>
+            <td>表面で CH₄ が分解してできた C 原子が Ni に溶け、粒子内を拡散し、担体側の界面で黒鉛として析出する。これが続くので<b>ウィスカーが伸び続け</b>、粒子を担体から持ち上げて触媒を壊す</td>
+            <td>炭素がほとんど溶けないので、この経路が成立しない</td>
+            <td>Ni: Alstrup 1998 §6.1・§7（Snoeck ら 1997 の 5 段機構を要約）、RN 1993 §1（p. 38）、Ginsburg 2005 序論。<br>
+              貴金属: RN 1993 §1（p. 38–39）“The rate of carbon formation was found to be far less on noble metals, which was ascribed to a <b>smaller dissolution of carbon into these metals</b>”（原典 Lobo, Trimm, Figueiredo 1972、未入手）。§4.2 “dissolution precipitation mechanism for nickel enhancing rates, because of the <b>high solubility of carbon in nickel</b>”</td>
+            <td>高（Ni は実測に基づく機構、貴金属は原著の解釈）</td></tr>
+          <tr><td>②</td><td><b>速度の競争</b>（改質が速く、炭素の成長が遅い）</td>
+            <td>改質より炭素の成長が先行しやすい</td>
+            <td>Ru は改質の TOF が Ni の約 3 倍（水蒸気改質 550 ℃: 8.9 対 2.6）で、炭素の成長は遅い。表面の C はガス化されて CO として抜ける</td>
+            <td>RN 1993 abstract “high reforming rates combined with low carbon formation rates”、Conclusions “For ruthenium, this can be ascribed to the high reforming activity combined with low carbon growth rates”、Table 2</td>
+            <td>高（Ru）／<b>Rh は原著自身が「自明でない」</b>と書く</td></tr>
+          <tr><td>③</td><td><b>析出する炭素が黒鉛より不安定</b>（析出のしきい値が 1 より高い）</td>
+            <td>ウィスカーの表面エネルギー・弾性エネルギーの分だけ不安定。粒子が小さいほど不安定（しきい値 1.5〜4）</td>
+            <td>さらに不安定（しきい値 5〜7、§5.1）。ただし<b>理由は未解明</b></td>
+            <td>RN 1993 Fig. 4・§3.2、Conclusions “For noble metals, this effect is even more pronounced. More work is required”。Ni の理由: Alstrup 1998 §3（Alstrup 1988 を引用）</td>
+            <td>実測は高、貴金属の理由づけは未確立</td></tr>
+          <tr><td>④</td><td><b>核生成の壁</b></td>
+            <td>新しい触媒で析出を始めるには、平衡より<b>かなり高い</b> a<sub>C</sub> が要る（一度付いた触媒より高い）</td>
+            <td>（貴金属での測定は無い。①で溶解の経路が無いので、核を作る場がさらに限られると推定される）</td>
+            <td>Alstrup 1998 §3 “a significantly higher carbon activity was needed to start carbon formation on a fresh catalyst than on a used one”（Tavares ら・RN 1972 を引用）。Snoeck ら（1997）はこの切り替わりを「coking threshold」と呼ぶ（Alstrup 1998 §6.1 の紹介）</td>
+            <td>Ni は実測、貴金属への適用は<b>推論</b></td></tr>
+          <tr><td>⑤</td><td><b>付いても被覆型で止まる</b></td>
+            <td>ウィスカーは粒子を持ち上げて表面を空けたまま伸びるので、量が増え続ける</td>
+            <td>Ru 粒子を<b>数原子層の黒鉛状の膜</b>が覆う。析出曲線が頭打ちになる＝失活で止まる。結果として触媒は壊れず、条件を戻せば再生できる</td>
+            <td>RN 1993 Fig. 6（HRTEM、層間 3.4 Å）・§3.2、§4.2 “The shape of the curves in Fig. 5 for the noble metals may reflect a gradual deactivation … formation of encapsulating carbon … <b>requires further investigation</b>”。再生: JP2004-210626A 表 1・請求項 1</td>
+            <td>中（原著が「要検討」）</td></tr>
+          <tr><td>⑥</td><td><b>担体と触媒設計</b>（塩基性 MgO・低表面積・低担持・不純物排除）</td>
+            <td>—</td>
+            <td>千代田の触媒は Rh/Ru を <b>25〜2500 ppm</b>、比表面積 <b>0.01〜10 m²/g</b> の MgO に載せる。10 m²/g 超・2500 ppm 超・Fe/Ni/SiO₂ の混入は炭素析出を増やすとする</td>
+            <td>JP2004-210626A【0022】【0024】【0025】【0027】【0031】。AIChE 2008 p. 1 “noble metals are less active for carbon formation than Ni and the carbon deposition is suppressed when the metal is supported on a metal oxide with <b>strong Lewis basicity</b>”（RN 1993 と Zhang &amp; Verykios 1994〔未入手〕を引用）</td>
+            <td>特許・会議論文の主張（<b>機構の説明は書かれていない</b>）</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note acc">
+      <p class="h">一つの絵にまとめると</p>
+      <p>CH₄ が金属表面で分解すると、Ni でも Ru でも表面に C 原子ができる。その C の行き先が違う:</p>
+      <ul style="margin:6px 0 0 18px;line-height:1.85;">
+        <li><b>Ni</b>: C が粒子に溶け込み、反対側から黒鉛として押し出される（①）。表面は空いたままなので反応が止まらず、ウィスカーが伸び続ける。改質より炭素の成長が速くなりやすい（②）。</li>
+        <li><b>Ru</b>: C は溶けない。表面に留まった C は、改質が速いので O と反応して CO として抜ける（②）。残ったものも薄い膜として表面を覆うだけで、伸びずに止まる（⑤）。そもそも析出に要る a<sub>C</sub> のしきい値も高い（③④）。</li>
+        <li><b>硫黄で不動態化した Ni（SPARG）</b>が同じ選択性を出せることは、この見方の傍証になる。硫黄で表面の大きな原子の集団を塞ぐと、炭素の核生成は止まるが改質は続く（“ensemble control”、RN 1993 §1 と Conclusions。原典 RN 1984 は未入手）。<b>炭素の核生成には改質より大きな表面の集団が要る</b>という解釈で、①④と整合する。</li>
+      </ul>
+    </div>
+
+    <div class="note">
+      <p class="h">⚠️ 言い過ぎないための但し書き</p>
+      <ul style="margin:6px 0 0 18px;line-height:1.85;">
+        <li><b>Rh は条件によっては速く析出する。</b> CH₄/H₂ 中の 650 ℃ では Rh の析出は Ni と同等以上に速い（RN 1993 Fig. 5、Table 3 の炭素量は Rh 2.5 wt% 対 Ni 2.0 wt%）。原著も「Rh の選択性の高さは Fig. 5 から見ると自明でない」と書く。改質ガス中で付かない（Table 4）のは②の速度競争の結果で、Rh そのものが炭素を作らないわけではない。</li>
+        <li><b>貴金属なら何でもよいわけではない。</b> Pd はウィスカーを作り（650 ℃）、610 ℃ から析出する（Table 3・4）。原著は Pd が炭素と固溶体を作るためと推定している（§4.2、Ziemecki を引用）。<b>①の「溶けるかどうか」が効いていることの傍証</b>でもある。</li>
+        <li><b>Ni でも粒子を小さく保てば逆転しうる。</b> 冨重 2001 は、NiO-MgO 固溶体から作った Ni 触媒の析出速度が 3 mol% Pt/MgO より低いと報告している。金属の種類だけでなく、粒子径・担体との相互作用も同じくらい効く。</li>
+        <li><b>実測はほぼ常圧・ラボ規模・数十分〜数百時間。</b> 加圧下の長期運転で同じ順位が保たれるかは、千代田のパイロット運転（AIChE 2008、約 7000 h、抜出し触媒の炭素 &lt; 0.1 wt%）が唯一の手がかり。</li>
+        <li><b>二次資料の誤りに注意。</b> PNNL-16950 は RN 1993 の要約で活性順を “Rh, Ru” と入れ替えているほか、Table 4 の試験ガスを “4.55% CH₄, 45.5% CO₂” と書く（原著の流量 CH₄ 20・CO₂ 20・H₂ 1・N₂ 3 Nl/h からは CH₄ と CO₂ はともに 45.5 %）。引用は原著から取ること。</li>
+      </ul>
+    </div>
+
+    <div class="note">
+      <p class="h">まだ確かめられていないこと（入手すれば埋まるもの）</p>
+      <ul style="margin:6px 0 0 18px;line-height:1.85;">
+        <li>貴金属への炭素の溶解度が小さいことの一次データ — Lobo, Trimm, Figueiredo (1972, 5th Int. Congr. Catal.) が RN 1993 の引用元。未入手。</li>
+        <li>塩基性担体が炭素を減らす機構 — Zhang &amp; Verykios, <i>Catal. Today</i> <b>21</b> 589 (1994)（AIChE 2008 の引用元）。未入手。千代田の触媒の基本特許 WO98/46523・WO98/46524（JP2004-210626A【0011】が引用）も未確認。</li>
+        <li>ensemble control の定量 — Rostrup-Nielsen, <i>J. Catal.</i> <b>85</b> 31 (1984)。未入手（§1・§5 の出典一覧）。</li>
+        <li>Ru 上の炭素の生成・ガス化の速度式 — 見つかっていない（§10「残る課題」）。</li>
+      </ul>
+    </div>
+  </section>
+
 
   <footer>
     <h3>出典</h3>
@@ -1385,6 +1490,17 @@ problem.constrain_carbon_activity(ReactOut, 1.0, T=900, P="1.04MPaG")   # 制約
       <li><span class="f">tomishige2001_co2_reforming.pdf ✅取得済・全文確認</span><span class="d">冨重 圭一, 藤元 薫（東京大学）. 「メタンの炭酸ガスリフォーミング反応による合成ガス製造における触媒特性と炭素析出挙動解析 — NiO-MgO 固溶体触媒の開発」<i>石油学会誌</i> <b>44</b>(2), 65–79 (2001). <a class="doi" href="https://doi.org/10.1627/jpi1958.44.65">10.1627/jpi1958.44.65</a> 〔J-STAGE 無料・全 15 頁・テキスト層あり。<br>
       <b>使える点:</b> 「炭素析出量は反応条件に大きく依存しており、高温では比較的少なく、<b>高圧では炭素析出量は顕著に増加する</b>」。CO₂ リフォーミングは原子比が H/C = 2・O/C = 1（CO₂/CH₄ = 1）ないし H/C = 4/3・O/C = 4/3（同 2）で、スチームリフォーミングより小さく、<b>「反応ガス中の炭酸ガス分圧を上げたとしても、平衡的に炭素析出を抑制することが困難」</b>——CO₂ だけでなく H₂O を併用する本件の前提と整合する。加圧下の触媒評価報告は少ないとも述べる。<br>
       <b>⚠️ 扱っていないこと:</b> 全文検索で <span class="inl">炭素活量</span> 0 件 / <span class="inl">活量</span> 0 件 / <span class="inl">熱力学</span> 0 件。<b>a<sub>C</sub> という量そのものは使っていない</b>ので、判定基準の根拠にはならない。<b>「加圧は析出側に効く」の定性的裏づけ</b>として使う〕</span></li>
+    </ul>
+
+    <p class="foot-grp">§11 貴金属の耐コーク性（本文で使った箇所）</p>
+    <ul>
+      <li><span class="f">rostrupnielsen1993.pdf ✅取得済（一次資料）</span><span class="d">Rostrup-Nielsen &amp; Bak Hansen 1993（上記 §5）。§11 で使った箇所: abstract、§1（p. 38–39: Ni の溶解・析出機構と「貴金属では炭素の溶解が小さい」）、Table 2・3・4、Fig. 4・5・6、§4.2（Ni の溶解度、Pd の固溶体、被覆型炭素は「要検討」）、Conclusions（Ru は高活性＋低成長速度、Rh は自明でない、貴金属の K のずれは未解明、SPARG）</span></li>
+      <li><span class="f">55603406.pdf ✅取得済（レビュー）</span><span class="d">I. Alstrup, M. T. Tavares, C. A. Bernardo, O. Sørensen, J. R. Rostrup-Nielsen. “Carbon formation on nickel and nickel-copper alloy catalysts.” <i>Materials and Corrosion</i> <b>49</b>, 367–372 (1998). 〔CORE（ミーニョ大リポジトリ）で無料。§3 黒鉛平衡からのずれと「新しい触媒では析出開始に大幅に高い a<sub>C</sub> が要る」、§6.1 Snoeck ら 1997 の機構（溶解・拡散・析出、coking threshold）の紹介、§7 Ni のフィラメント生成 5 段機構。<b>粒子径補正式 2.6 + 93/d は載っていない</b>（§5.3 の出所は依然未確認）。貴金属のデータは無い〕</span></li>
+      <li><span class="f">Ginsburg2005_IECR_coke_DRM_Ni.pdf ✅取得済</span><span class="d">J. M. Ginsburg, J. Piña, T. El Solh, H. I. de Lasa. <i>Ind. Eng. Chem. Res.</i> <b>44</b>, 4846–4854 (2005). <a class="doi" href="https://doi.org/10.1021/ie0496333">10.1021/ie0496333</a> 〔序論: 450 ℃ 超の Ni ではウィスカーが主で、Ni 結晶中の炭素の拡散・核生成・成長による。ウィスカーは Ni 表面を失活させず、細孔閉塞で触媒を壊す〕</span></li>
+      <li><span class="f">特許・会議論文（取得済）</span><span class="d">JP2004-210626A【0011】【0022】【0024】【0025】【0027】【0031】・表 1・請求項 1（Rh/Ru 25〜2500 ppm・MgO・0.01〜10 m²/g、不純物 Fe/Ni/SiO₂ の排除、Ac &gt; 1 で運転し Ac &lt; 1 で再生）。Mikuriya ほか AIChE 2008 p. 1（貴金属は Ni より炭素を作りにくく、強ルイス塩基性担体で析出が抑えられる。引用元は RN 1993 と Zhang &amp; Verykios 1994）</span></li>
+      <li><span class="f">tomishige2001_co2_reforming.pdf ✅取得済</span><span class="d">冨重・藤元 2001（上記 §5）。Table 6・7 と本文: 低分散の Ni/MgO と Pt/MgO を比べ「活性金属自身がもつ炭素生成特性を反映」「従来報告されている通り、貴金属が Ni より炭素析出しにくい」。一方で NiO-MgO 固溶体触媒は Pt/MgO より析出速度が低い</span></li>
+      <li><span class="f">PNNL-16950 ✅取得済（二次資料・要注意）</span><span class="d">§2 で RN 1993 と Qin ら（1994・1996）を要約。「Ru・Rh では析出なし、Ni・Pd だけがウィスカー」は原著と一致するが、活性順の入れ替えと Table 4 の試験ガス組成の誤記がある</span></li>
+      <li><span class="f">未入手（§11 の未確認事項）</span><span class="d">L. S. Lobo, D. L. Trimm, J. L. Figueiredo, Proc. 5th Int. Congr. Catal. (1972) Vol. 2, p. 1125（貴金属への炭素の溶解が小さいことの引用元）／ Z. L. Zhang, X. E. Verykios, <i>Catal. Today</i> <b>21</b>, 589 (1994)（塩基性担体）／ WO98/46523・WO98/46524（千代田触媒の基本特許）／ Rostrup-Nielsen, <i>J. Catal.</i> <b>85</b>, 31 (1984)（ensemble control）</span></li>
     </ul>
 
     <p class="foot-grp">§10 改質管の速度式・Ru の炭素</p>
