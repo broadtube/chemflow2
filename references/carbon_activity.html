@@ -160,6 +160,7 @@
     <a href="#impl">実装</a>
     <a href="#tube">管内</a>
     <a href="#noble">貴金属</a>
+    <a href="#kinetics">速度式</a>
   </div>
 </nav>
 
@@ -1448,6 +1449,108 @@ problem.constrain_carbon_activity(ReactOut, 1.0, T=900, P="1.04MPaG")   # 制約
         <li>Ru 上の炭素の生成・ガス化の速度式 — 見つかっていない（§10「残る課題」）。</li>
       </ul>
     </div>
+  </section>
+
+  <!-- ============ 改質の速度式 ============ -->
+  <section id="kinetics">
+    <div class="sec-head">
+      <h2>12 &nbsp;改質の反応速度式 — Ni と Ru、出典と確認状況</h2>
+      <span class="tag">2026-12-10</span>
+    </div>
+    <p class="cite">実装: <code>examples/example_reformer_tube_carbon_activity.py</code>（<code>xf_rates</code> / <code>ru_rates</code>）· §10 の PFR で使っている式そのもの</p>
+
+    <p>CH₄ の水蒸気改質・CO₂ 改質（以下まとめて改質）の速度式として、§10 では <b>Ni に Xu &amp; Froment (1989)</b>、<b>Ru に Wei &amp; Iglesia (2004)</b> を使っている。
+      どちらも<b>炭素の生成・ガス化の項は持たない</b>（§11 の機構は速度式に入っていない）。CO₂ 改質 CH₄ + CO₂ ⇌ 2CO + 2H₂ は反応 I − II の組み合わせなので、別の式は立てていない。</p>
+
+    <p class="subhead">12.1 &nbsp;Ni — Xu &amp; Froment (1989) の LHHW 3 反応</p>
+    <p class="cite">J. Xu, G. F. Froment, “Methane steam reforming, methanation and water-gas shift: I. Intrinsic kinetics”, <i>AIChE J.</i> <b>35</b>(1) 88–96 (1989) · DOI 10.1002/aic.690350109 · 触媒 Ni/MgAl₂O₄（Topsøe）</p>
+    <div class="eqcard">
+      <div class="cap"><span class="name">反応 I・II・III</span><span class="unit">r: kmol/(kg_cat·h) · p: bar</span></div>
+      <div class="eqbody">
+        \[ \begin{aligned}
+        \text{I}\;&: \mathrm{CH_4 + H_2O \rightleftharpoons CO + 3H_2}, &
+        r_1 &= \frac{k_1}{p_{\mathrm{H_2}}^{2.5}}\Bigl(p_{\mathrm{CH_4}}p_{\mathrm{H_2O}}-\frac{p_{\mathrm{H_2}}^{3}p_{\mathrm{CO}}}{K_1}\Bigr)\Big/\mathrm{DEN}^2\\
+        \text{II}\;&: \mathrm{CO + H_2O \rightleftharpoons CO_2 + H_2}, &
+        r_2 &= \frac{k_2}{p_{\mathrm{H_2}}}\Bigl(p_{\mathrm{CO}}p_{\mathrm{H_2O}}-\frac{p_{\mathrm{H_2}}p_{\mathrm{CO_2}}}{K_2}\Bigr)\Big/\mathrm{DEN}^2\\
+        \text{III}\;&: \mathrm{CH_4 + 2H_2O \rightleftharpoons CO_2 + 4H_2}, &
+        r_3 &= \frac{k_3}{p_{\mathrm{H_2}}^{3.5}}\Bigl(p_{\mathrm{CH_4}}p_{\mathrm{H_2O}}^{2}-\frac{p_{\mathrm{H_2}}^{4}p_{\mathrm{CO_2}}}{K_3}\Bigr)\Big/\mathrm{DEN}^2
+        \end{aligned} \]
+        \[ \mathrm{DEN} = 1 + K_{\mathrm{CO}}p_{\mathrm{CO}} + K_{\mathrm{H_2}}p_{\mathrm{H_2}} + K_{\mathrm{CH_4}}p_{\mathrm{CH_4}} + K_{\mathrm{H_2O}}\,\frac{p_{\mathrm{H_2O}}}{p_{\mathrm{H_2}}},\qquad x = A\exp\!\left(-\frac{E}{RT}\right) \]
+      </div>
+    </div>
+    <div class="tbl-scroll">
+      <table>
+        <caption>Xu–Froment の定数（実装 XF_PARAMS）。吸着定数の E は吸着熱 ΔH（負 = 発熱）</caption>
+        <thead><tr><th>定数</th><th>A</th><th>単位</th><th>E [kJ/mol]</th><th>mol/(kg·s) 換算の A</th></tr></thead>
+        <tbody>
+          <tr><td>k₁</td><td>4.225×10¹⁵</td><td>kmol·bar^0.5/(kg·h)</td><td>240.1</td><td>1.174×10¹⁵</td></tr>
+          <tr><td>k₂</td><td>1.955×10⁶</td><td>kmol/(kg·h·bar)</td><td>67.13</td><td>5.43×10⁵</td></tr>
+          <tr><td>k₃</td><td>1.020×10¹⁵</td><td>kmol·bar^0.5/(kg·h)</td><td>243.9</td><td>2.83×10¹⁴</td></tr>
+          <tr><td>K<sub>CO</sub></td><td>8.23×10⁻⁵</td><td>bar⁻¹</td><td>−70.65</td><td>—</td></tr>
+          <tr><td>K<sub>H₂</sub></td><td>6.12×10⁻⁹</td><td>bar⁻¹</td><td>−82.90</td><td>—</td></tr>
+          <tr><td>K<sub>CH₄</sub></td><td>6.65×10⁻⁴</td><td>bar⁻¹</td><td>−38.28</td><td>—</td></tr>
+          <tr><td>K<sub>H₂O</sub></td><td>1.77×10⁵</td><td>無次元</td><td>+88.68</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note">
+      <p class="h">確認状況 — 原著とは照合していない（二次資料 2 件と一致）</p>
+      <ul style="margin:6px 0 0 18px;line-height:1.85;">
+        <li>数値は「Xu &amp; Froment 1989 の表」として広く引用される値を二次資料から転記した。<b>原著（有料）は未入手</b>。</li>
+        <li>手元の独立な二次資料 2 件と照合した: <b>Minette ほか, <i>Chem. Eng. J. Adv.</i> (2022)</b>（<code>Minette2022_CEJAdv_zoneflow.pdf</code>、付録 C の表）と
+          <b>He &amp; De Wilde, <i>Chem. Eng. J.</i> (2020) 著者原稿</b>（<code>He_DeWilde2020_CEJ_CLR_AM.pdf</code>、表 A.1）。両者は mol/(kg·s) 表記で
+          k₁ 1.174×10¹⁵・k₂ 5.43×10⁵・k₃ 2.83×10¹⁴ を与え、×3.6 で上表の kmol/(kg·h) 値に一致する。E と吸着定数も一致。</li>
+        <li>唯一の食い違い: K<sub>H₂O</sub> の ΔH を Minette 2022 は 88 680 J/mol、He &amp; De Wilde 2020 は 88.86 kJ/mol と書く。実装は 88.68（Minette 側）。どちらが原著どおりかは未確認。</li>
+        <li>平衡定数 K₁〜K₃ は原著の相関式ではなく <b>Cantera（gri30）の標準ギブズエネルギー</b>から計算している（a<sub>C</sub> と同じ熱力学データにするため、§10）。</li>
+      </ul>
+    </div>
+    <div class="note">
+      <p class="h">⚠️ 適用範囲 — CO₂ の多い改質器への適用は外挿</p>
+      <p>Rostrup-Nielsen &amp; Bak Hansen 1993 §4.1（p. 45–46）が Xu–Froment をこう評している（一次資料）:
+        “The kinetics published by Xu and Froment were based on the Ni-b catalyst used in this study as well. The study included a large number of measurements, but within a <b>narrow range of feed composition and temperature (H₂O/CH₄ = 3–5, T = 500–575 °C)</b>. Using the rate equation on the data in this study, however, <b>could not explain the observed decrease in rate, when replacing steam with carbon dioxide</b>. On the contrary, the kinetics of Xu and Froment predict an increase of rate at high temperatures (600 °C).”</p>
+      <p>つまり <b>S/C 3〜5・500〜575 ℃ で決めた式</b>で、本件の改質器 A〜F（S/C 0.9〜1.4、CO₂ 多め、出口 835〜875 ℃）は組成も温度も範囲外。
+        §10 の Ni の結果は「代表的な Ni の速度式を当てるとこうなる」という目安として読むこと。</p>
+    </div>
+
+    <p class="subhead">12.2 &nbsp;Ru — Wei &amp; Iglesia (2004) の一次式</p>
+    <p class="cite">J. Wei, E. Iglesia, “Reaction Pathways and Site Requirements for the Activation and Chemical Conversion of Methane on Ru-Based Catalysts”, <i>J. Phys. Chem. B</i> <b>108</b>(22) 7253–7262 (2004) · DOI 10.1021/jp030783l · <b>原著全文で確認</b> · 触媒 3.2 wt% Ru/γ-Al₂O₃（分散度 44.2 %）· 823–1023 K</p>
+    <div class="eqcard">
+      <div class="cap"><span class="name">CH₄ の正反応と正味の速度</span><span class="unit">r: 表面 Ru 原子あたり s⁻¹ · p: kPa</span></div>
+      <div class="eqbody">
+        \[ r_f = k\,p_{\mathrm{CH_4}},\qquad r_n = r_f\,(1-\eta),\qquad \eta = \frac{p_{\mathrm{CO}}\,p_{\mathrm{H_2}}^{3}}{p_{\mathrm{CH_4}}\,p_{\mathrm{H_2O}}\,K_1},\qquad k = A\exp\!\left(-\frac{E}{RT}\right) \]
+      </div>
+    </div>
+    <div class="tbl-scroll">
+      <table>
+        <caption>Wei &amp; Iglesia 2004 Table 2（実装 RU_PARAMS）</caption>
+        <thead><tr><th>共反応物</th><th>A [s⁻¹ kPa⁻¹]</th><th>E [kJ/mol]</th><th>873 K での k</th></tr></thead>
+        <tbody>
+          <tr><td>H₂O（実装の既定）</td><td>4.7×10⁴</td><td>91</td><td>0.18</td></tr>
+          <tr><td>CO₂</td><td>8.7×10⁴</td><td>96</td><td>0.16</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul style="margin:6px 0 0 18px;line-height:1.85;">
+      <li><b>CH₄ に一次、CO₂・H₂O・H₂・CO にはゼロ次</b>で、律速は C–H 結合の解離。共反応物を H₂O にしても CO₂ にしても A・E がほぼ同じ（Table 2）。</li>
+      <li>原著は水性ガスシフトを全域で平衡としているので、実装ではシフトを十分速い可逆式で平衡に貼り付けている（反応 III は 0）。</li>
+      <li>触媒重量あたりへの換算は 表面 Ru [mol/kg_cat] = 担持率 / M<sub>Ru</sub> × 分散度（原著の触媒で 0.140 mol/kg）。<b>千代田型（Ru 数百 ppm・低表面積 MgO）の分散度は公表値が無い</b>ので、既定値は原著の触媒のまま。</li>
+      <li>⚠️ 温度範囲は 550〜750 ℃。改質管の入口側（400 ℃ 台）は外挿。</li>
+    </ul>
+
+    <p class="subhead">12.3 &nbsp;使っていないが候補になる式</p>
+    <div class="tbl-scroll">
+      <table>
+        <caption>他の速度式（書誌は Crossref で確認済み。中身は特記以外未確認）</caption>
+        <thead><tr><th>触媒</th><th>文献</th><th>内容</th><th>状況</th></tr></thead>
+        <tbody>
+          <tr><td>Ni</td><td>J. Wei, E. Iglesia, <i>J. Catal.</i> <b>224</b> 370–383 (2004), DOI 10.1016/j.jcat.2004.02.032</td><td>Ni 上の CH₄ + CO₂/H₂O と炭素生成の機構（同位体・速度論）。Ru と同じく C–H 解離律速の一次式とされる（Delgado 2015 などの二次資料での理解。原著は未確認）</td><td>未入手</td></tr>
+          <tr><td>Rh</td><td>J. Wei, E. Iglesia, <i>J. Catal.</i> <b>225</b> 116–127 (2004), DOI 10.1016/j.jcat.2003.09.030</td><td>Rh 上の CH₄ 活性化の構造要求と反応経路</td><td>未入手</td></tr>
+          <tr><td>Ru</td><td>A. Berman, R. K. Karn, M. Epstein, <i>Appl. Catal. A</i> <b>282</b> 73–83 (2005), DOI 10.1016/j.apcata.2004.12.003</td><td>Ru/α-Al₂O₃ + Mn 酸化物、500〜900 ℃・1〜7 atm。要旨では CH₄ の次数が 450〜500 ℃ で 1 未満・700〜900 ℃ で約 1、H₂O は全域で負の次数</td><td>未入手（要旨のみ。Academia.edu に掲載）</td></tr>
+          <tr><td>Ni（炭素）</td><td>Snoeck, Froment ほか（1997・2002・2003）</td><td>炭素の生成・ガス化の速度式（§10「残る課題」、<code>MISSING_LITERATURE.md</code>）</td><td>未入手（二次資料の転記のみ）</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>なお Rostrup-Nielsen &amp; Bak Hansen 1993 の Table 2 は<b>速度式ではなく</b>、550 ℃・常圧の標準条件での TOF の比較である（§5.2）。金属間の順位づけには使えるが、管の計算には使えない。</p>
   </section>
 
 
